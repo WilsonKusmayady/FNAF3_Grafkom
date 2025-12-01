@@ -1,0 +1,498 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
+
+// Import Post-Processing
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { GlitchPass } from 'three/examples/jsm/postprocessing/GlitchPass.js';
+
+// --- VARIABEL GLOBAL ---
+const clock = new THREE.Clock(); // PENTING: Untuk menghitung waktu & fisika stabil
+let mixer;
+let springtrapModel = null;
+const rotatingStars = [];
+
+// 1. SETUP SCENE (FNAF MOOD)
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000); 
+scene.fog = new THREE.FogExp2(0x000000, 0.025); 
+
+const camera = new THREE.PerspectiveCamera(84, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(6.52, 5, 3); 
+
+// --- SETUP SENTER (FLASHLIGHT) ---
+// SpotLight(color, intensity, distance, angle, penumbra, decay)
+const flashlight = new THREE.SpotLight(0xffffff, 150, 40, Math.PI * 0.1, 0.5);
+flashlight.castShadow = true;
+flashlight.position.set(0.3, -0.2, 0); // Kanan Bawah
+flashlight.target.position.set(0, 0, -5); // Target ke depan
+
+camera.add(flashlight);
+camera.add(flashlight.target); 
+scene.add(camera); 
+
+// --- RENDERER ---
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+// 2. PENCAHAYAAN GLOBAL (BASE LIGHTING)
+const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+scene.add(ambientLight);
+// Lampu Atap Utama
+// const ceilingLight = new THREE.PointLight(0xffaa00, 50, 100);
+// ceilingLight.position.set(0, 4.5, 0); 
+// ceilingLight.castShadow = false; 
+// ceilingLight.frustumCulled = false;
+// scene.add(ceilingLight);
+
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x080820, 0.05);
+scene.add(hemiLight);
+
+// 3. AUDIO BGM
+const listener = new THREE.AudioListener();
+camera.add(listener);
+
+const bgmSound = new THREE.Audio(listener);
+const audioLoader = new THREE.AudioLoader();
+audioLoader.load(
+    '../assets/sound/bgm/ambience_1.mp3', 
+    function(buffer) {
+        bgmSound.setBuffer(buffer);
+        bgmSound.setLoop(true);   
+        bgmSound.setVolume(0);  
+    },
+    undefined,
+    (err) => console.log('Error loading audio:', err)
+);
+
+// 4. LOAD MAP FNAF 3
+const loader = new GLTFLoader();
+loader.load(
+    '../assets/models/non_fix.glb', 
+    (gltf) => {
+        const map = gltf.scene;
+        map.scale.set(1, 1, 1);
+        map.position.set(0, 0, 0);
+
+        map.traverse((child) => {
+            // A. PENCEGAHAN CULLING (Supaya objek tidak hilang saat menoleh)
+            if (child.isMesh || child.isLight) {
+                child.frustumCulled = true; 
+            }
+
+            if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+                
+                const name = child.name.toLowerCase();
+
+                // --- KATEGORI 1: MATA ANIMATRONIK (Hanya Glow, Tanpa Lampu) ---
+                if (name.includes('eyes')) {
+                    if (child.material) {
+                        child.material = child.material.clone();
+                        child.material.emissive = new THREE.Color(0xffffff); // Putih
+                        child.material.emissiveIntensity = 10.0; // Bloom Effect
+                        child.material.toneMapped = false;
+                        child.material.needsUpdate = true;
+                    }
+                }
+
+            // --- KATEGORI 2: LAMPU PENERANG BIASA (PointLight) ---
+            else if (name.includes('lamp') && !name.includes('spot')) {
+                
+                // 1. Setting Default (Untuk lampu biasa/kuning)
+                let lightColor = 0xffaa00; 
+                let intensity = 30;
+                
+                // Jarak default diperkecil agar tidak bocor ke ruangan sebelah
+                // karena lampu biasa TIDAK punya shadow (tembus tembok).
+                let distance = 15; 
+
+                // Variabel penentu apakah lampu ini boleh punya bayangan
+                let useShadow = false; 
+
+                // 2. Logika Khusus per Tipe Lampu
+                if (name.includes('flicker')) {
+                    intensity = 60;        
+                    distance = 80; // Jarak jauh oke karena dia punya shadow (terhalang tembok)
+                    useShadow = true; // AKTIFKAN SHADOW
+                }
+
+                else if (name.includes('red')) {
+                    lightColor = 0xff0000; 
+                    intensity = 50;        
+                    distance = 25;
+                    useShadow = true; // AKTIFKAN SHADOW
+                }
+
+                else if (name.includes('spawn')) {
+                    distance = 20;
+                }
+                
+                // Jika lampu biasa (bukan flicker/red), pastikan jaraknya tidak tembus
+                else {
+                    // Opsional: Anda bisa hardcode jarak aman di sini
+                    distance = 12; // Cukup untuk menerangi sekitar bohlam saja
+                }
+
+                // 3. Buat PointLight
+                const light = new THREE.PointLight(lightColor, intensity, distance);
+                light.position.set(0, 0, 0); 
+                
+                // TERAPKAN LOGIKA SELECTIVE SHADOW
+                light.castShadow = useShadow; 
+                
+                if (useShadow) {
+                    // Bias ini penting untuk mencegah "shadow acne" (garis-garis aneh di dinding)
+                    light.shadow.bias = -0.0001; 
+                    
+                    // Optimasi resolusi shadow map (turunkan jika masih berat)
+                    // Default biasanya 512x512. Jika flickering light hanya sebentar, 
+                    // resolusi rendah (256) seringkali tidak terlihat bedanya tapi jauh lebih ringan.
+                    light.shadow.mapSize.width = 512; 
+                    light.shadow.mapSize.height = 512;
+                }
+
+                child.add(light);
+
+                // 4. Setup Visual Bohlam (Emissive)
+                if (child.material) {
+                    child.material = child.material.clone();
+                    child.material.emissive = new THREE.Color(lightColor);
+                    child.material.emissiveIntensity = 5.0; 
+                    // Biarkan toneMapped true agar warnanya tidak terlalu "datar" saat kena bloom
+                    child.material.toneMapped = false; 
+                    child.material.needsUpdate = true;
+                }
+            }
+
+                // --- KATEGORI 3: LAMPU SOROT / SPOTLIGHT (Untuk Masa Depan) ---
+                // Gunakan nama "spot" di Blender untuk memicu ini
+                else if (name.includes('spot')) { 
+                    console.log("Lampu Sorot (SpotLight): " + name);
+                    // 1. SETUP DEFAULT (Nilai standar jika tidak ada nama khusus)
+                    let intensity = 5;        // Kekuatan cahaya
+                    let distance = 12;         // Jarak jangkauan
+                    let angle = Math.PI / 2;   // Lebar sorotan (PI/3 = 60 derajat)
+                    let penumbra = 0.5;        // Kehalusan pinggiran (0=tajam, 1=halus)
+
+                    const color = 0xffaa00;
+                    const spotLight = new THREE.SpotLight(color, intensity, distance, angle, penumbra, 1);
+                    spotLight.position.set(0, 0, 0); 
+                    spotLight.castShadow = false;
+                    spotLight.shadow.bias = -0.0001;
+                    
+                    // Target dummy agar lampu selalu sorot ke bawah
+                    const target = new THREE.Object3D();
+                    target.position.set(0, -1, 0); 
+                    child.castShadow = true;
+                    child.add(target); 
+                    spotLight.target = target; 
+                    
+                    child.add(spotLight); 
+
+                    // Visual Bohlam
+                    if (child.material) {
+                        child.material = child.material.clone();
+                        child.material.emissive = new THREE.Color(color);
+                        child.material.emissiveIntensity = 5.0;
+                        child.material.toneMapped = false;
+                        child.material.needsUpdate = true;
+                    }
+                }
+
+                // --- KATEGORI 4: BINTANG BERPUTAR ---
+                else if (name.includes('star_group')) {
+                    rotatingStars.push(child);
+                    child.userData.rotationSpeed = (Math.random() * 0.005) + 0.002;
+                    if(child.material) child.material.emissive = new THREE.Color(0x222222);
+                }
+
+                // --- KATEGORI KHUSUS: ARCADE SCREEN ---
+                else if (name.includes('arcade_screen_1') || name.includes('arcade_screen_2')) {
+                    console.log("Arcade Screen Ditemukan: " + name);
+
+                    // --- KONFIGURASI VARIABEL ---
+                    
+                    // A. Settingan Default (Untuk Screen 1 - Baru/Terang)
+                    let intensity = 15;
+                    let distance = 30;
+                    let useShadow = true;
+                    
+                    // Warna & Visual Layar Default
+                    let screenColor = 0xffffff;      // Putih Bersih
+                    let emissiveInt = 5.0;           // Sangat Silau
+                    
+                    // B. Settingan Khusus (Untuk Screen 2 - Tua/Redup)
+                    if (name.includes('arcade_screen_2')) {
+                        // SETTINGAN LAMPU (Penerangan ke lantai)
+                        intensity = 2;       // Sangat lemah (hanya remang-remang)
+                        distance = 8;        // Jarak pendek
+                        useShadow = false;   // Shadow mati
+                        
+                        // SETTINGAN VISUAL (Warna Layar)
+                        // Gunakan Abu-abu Gelap (0x444444) atau Putih Kotor (0x666666)
+                        screenColor = 0x666666; 
+                        
+                        // Emissive rendah agar tidak glowing parah, cuma "menyala dikit"
+                        emissiveInt = 0.5;   
+                    }
+
+                    // 1. TERAPKAN VISUAL LAYAR
+                    if (child.material) {
+                        child.material = child.material.clone();
+                        
+                        // Gunakan variabel warna yang sudah kita tentukan di atas
+                        child.material.color = new THREE.Color(screenColor); 
+                        child.material.emissive = new THREE.Color(screenColor);
+                        child.material.emissiveIntensity = emissiveInt; 
+                        
+                        child.material.roughness = 0.2;
+                        child.material.metalness = 0.5;
+                        child.material.toneMapped = false;
+                        child.material.needsUpdate = true;
+                    }
+
+                    // 2. PEMBUATAN LAMPU
+                    const screenLight = new THREE.PointLight(screenColor, intensity, distance); 
+                    
+                    // Posisi Lampu
+                    if (useShadow) {
+                        screenLight.position.set(0, 0, 0); 
+                    } else {
+                        screenLight.position.set(0, 0, 0); 
+                    }
+
+                    screenLight.castShadow = useShadow; 
+
+                    // Setting Shadow (Hanya jika aktif)
+                    if (useShadow) {
+                        screenLight.shadow.bias = -0.001;     
+                        screenLight.shadow.normalBias = 0.05; 
+                        screenLight.shadow.camera.near = 0.01; 
+                        screenLight.shadow.mapSize.width = 512;
+                        screenLight.shadow.mapSize.height = 512;
+                    }
+
+                    child.add(screenLight);
+                }
+                
+                // --- KATEGORI 5: MATERIAL UMUM (Dinding/Lantai) ---
+                else {
+                    if (child.material) {
+                        child.material.roughness = 1;
+                        child.material.metalness = 0.2;
+                        child.material.needsUpdate = true;
+                    }
+                }
+            }
+        });
+
+        scene.add(map);
+        
+        const loadingScreen = document.getElementById('loading');
+        if (loadingScreen) loadingScreen.style.display = 'none';
+        console.log("FNAF Map Loaded Successfully");
+    },
+    (xhr) => { console.log((xhr.loaded / xhr.total * 100) + '% loaded'); },
+    (error) => { console.error('Error loading FNAF map:', error); }
+);
+
+// 5. LOAD SPRINGTRAP
+loader.load(
+    '../assets/models/springtrap_animated.glb', 
+    (gltf) => {
+        const model = gltf.scene;
+        springtrapModel = model;
+
+        const container = new THREE.Group();
+        container.add(model);
+        container.scale.set(3.5, 3.5, 3.5); 
+        container.position.set(5.5, 3, 0); 
+
+        model.position.set(0, 0, 0);
+        model.scale.set(1, 1, 1);
+        model.rotation.set(0, 0, 0);
+
+        scene.add(container);
+
+        model.traverse((child) => {
+            if (child.isMesh) {
+                child.castShadow = true;
+                child.receiveShadow = true;
+                if(child.material) {
+                    child.material.roughness = 0.8;
+                    child.material.metalness = 0.1;
+                }
+            }
+        });
+
+        if (gltf.animations && gltf.animations.length > 0) {
+            mixer = new THREE.AnimationMixer(model); 
+            const action = mixer.clipAction(gltf.animations[0]); 
+            action.play(); 
+        }
+    },
+    undefined,
+    (error) => console.error('Error loading Springtrap:', error)
+);
+
+// 6. CONTROLS & EVENTS
+const controls = new PointerLockControls(camera, document.body);
+
+document.addEventListener('click', () => {
+    controls.lock();
+    if (listener.context.state === 'suspended') {
+        listener.context.resume(); 
+    }
+    if (bgmSound.buffer && !bgmSound.isPlaying) {
+        bgmSound.play(); 
+    }
+});
+
+let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+let moveUp = false, moveDown = false;
+
+const onKeyDown = (e) => {
+    switch (e.code) {
+        case 'KeyW': moveForward = true; break;
+        case 'KeyA': moveLeft = true; break;
+        case 'KeyS': moveBackward = true; break;
+        case 'KeyD': moveRight = true; break;
+        case 'Space': moveUp = true; break; 
+        case 'ShiftLeft': moveDown = true; break;
+        
+        // --- LOGIC TOMBOL F (OPTIMIZED) ---
+        case 'KeyF':
+            if (flashlight.intensity > 0) {
+                // CUKUP NOL-KAN INTENSITY
+                flashlight.intensity = 0; 
+                // JANGAN ubah castShadow di sini! Biarkan tetap true.
+                console.log("Senter: OFF");
+            } else {
+                flashlight.intensity = 150;
+                // JANGAN ubah castShadow di sini!
+                console.log("Senter: ON");
+            }
+            break;
+
+        case 'KeyG':
+            glitchPass.enabled = !glitchPass.enabled;
+            break;
+
+        case 'KeyP':
+            console.log(`POSISI: x:${camera.position.x.toFixed(2)}, y:${camera.position.y.toFixed(2)}, z:${camera.position.z.toFixed(2)}`);
+            break;
+    }
+};
+
+const onKeyUp = (e) => {
+    switch (e.code) {
+        case 'KeyW': moveForward = false; break;
+        case 'KeyA': moveLeft = false; break;
+        case 'KeyS': moveBackward = false; break;
+        case 'KeyD': moveRight = false; break;
+        case 'Space': moveUp = false; break;
+        case 'ShiftLeft': moveDown = false; break;
+    }
+};
+
+document.addEventListener('keydown', onKeyDown);
+document.addEventListener('keyup', onKeyUp);
+
+const velocity = new THREE.Vector3();
+const direction = new THREE.Vector3();
+
+// 7. POST-PROCESSING
+const renderScene = new RenderPass(scene, camera);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.0, 0.4, 0.5);
+bloomPass.threshold = 0.0;
+bloomPass.strength = 0.0; // Bloom dimatikan (sesuai request terakhir, atau naikkan jika perlu)
+bloomPass.radius = 0.0;
+
+const glitchPass = new GlitchPass();
+glitchPass.enabled = false; 
+
+const outputPass = new OutputPass();
+
+const composer = new EffectComposer(renderer);
+
+composer.addPass(renderScene);
+composer.addPass(bloomPass);
+composer.addPass(glitchPass); 
+composer.addPass(outputPass);
+
+// 8. ANIMATION LOOP (FIXED PHYSICS)
+function animate() {
+    requestAnimationFrame(animate);
+
+    // Hitung delta time menggunakan Clock (Lebih stabil)
+    let delta = clock.getDelta();
+
+    // --- SAFETY CAP: MENCEGAH TELEPORT ---
+    // Jika frame drop parah (misal saat load texture/senter nyala),
+    // batasi delta maksimal 0.1 detik.
+    if (delta > 0.1) delta = 0.1;
+
+    // A. UPDATE MIXER
+    if (mixer) {
+        mixer.update(delta);
+        if (springtrapModel) {
+            springtrapModel.scale.set(1, 1, 1);
+            springtrapModel.position.set(0, 0, 0);
+        }
+    }
+
+    // B. ROTASI BINTANG
+    if (rotatingStars.length > 0) {
+        rotatingStars.forEach((star) => {
+            star.rotation.y += star.userData.rotationSpeed; 
+        });
+    }
+
+    // C. PERGERAKAN PLAYER
+    if (controls.isLocked === true) {
+        // Dampening (Perlambatan)
+        velocity.x -= velocity.x * 10.0 * delta;
+        velocity.z -= velocity.z * 10.0 * delta;
+        velocity.y -= velocity.y * 10.0 * delta; 
+
+        direction.z = Number(moveForward) - Number(moveBackward);
+        direction.x = Number(moveRight) - Number(moveLeft);
+        direction.normalize();
+
+        const directionY = Number(moveUp) - Number(moveDown);
+        const speed = 50.0; 
+        
+        if (moveForward || moveBackward) velocity.z -= direction.z * speed * delta;
+        if (moveLeft || moveRight) velocity.x -= direction.x * speed * delta;
+        if (moveUp || moveDown) velocity.y += directionY * speed * delta;
+
+        controls.moveRight(-velocity.x * delta);
+        controls.moveForward(-velocity.z * delta);
+        camera.position.y += velocity.y * delta;
+    }
+
+    composer.render(); 
+}
+
+// 9. RESIZE HANDLING
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Mulai Loop
+animate();

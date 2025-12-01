@@ -1,0 +1,98 @@
+body {
+    margin: 0;
+    overflow: hidden; /* Menghilangkan scrollbar */
+    background-color: #000; /* Warna hitam luar angkasa */
+    font-family: Arial, sans-serif;
+}
+
+#loading {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: white;
+    font-size: 24px;
+    pointer-events: none;
+}
+
+/* --- CSS TAMBAHAN UNTUK START MENU --- */
+#start-menu {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.4); /* Setengah transparan agar 3D di belakang terlihat */
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 999; /* Pastikan di paling atas */
+    color: #fff;
+    font-family: 'Courier New', monospace; /* Font gaya ketikan/terminal */
+    text-align: center;
+    user-select: none;
+}
+
+.menu-container {
+    background: rgba(0, 0, 0, 0.7);
+    padding: 40px;
+    border: 2px solid #555;
+    box-shadow: 0 0 20px rgba(255, 0, 0, 0.2);
+}
+
+h1 {
+    font-size: 3em;
+    margin-bottom: 10px;
+    color: #ff3333; /* Merah agak pudar */
+    text-shadow: 2px 2px 4px #000;
+    letter-spacing: 5px;
+}
+
+.subtitle {
+    font-size: 1.2em;
+    color: #aaa;
+    margin-bottom: 40px;
+    text-transform: uppercase;
+}
+
+.button-group {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+button {
+    padding: 15px 30px;
+    font-family: 'Courier New', monospace;
+    font-size: 1.2em;
+    background: transparent;
+    color: #fff;
+    border: 2px solid #fff;
+    cursor: pointer;
+    transition: all 0.3s;
+    text-transform: uppercase;
+}
+
+button:hover:not([disabled]) {
+    background: #fff;
+    color: #000;
+    box-shadow: 0 0 15px #fff;
+}
+
+button[disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+    border-color: #555;
+    color: #555;
+}
+
+/* Efek Garis Scanline TV Tua (Opsional tapi keren) */
+.scanlines {
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: linear-gradient(
+        to bottom,
+        rgba(255,255,255,0) 50%,
+        rgba(0,0,0,0.1) 50%
+    );
+    background-size: 100% 4px;
+    pointer-events: none; /* Agar klik tembus ke tombol */
+    z-index: 998;
+}
