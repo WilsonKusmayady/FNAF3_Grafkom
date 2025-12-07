@@ -9,11 +9,30 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GlitchPass } from 'three/examples/jsm/postprocessing/GlitchPass.js';
 
+// Import Cinematics
+import { setupCinematic, playCinematic } from '../src/Cinematics.js';
+
 // --- VARIABEL GLOBAL ---
 const clock = new THREE.Clock(); // PENTING: Untuk menghitung waktu & fisika stabil
 let mixer;
 let springtrapModel = null;
 const rotatingStars = [];
+
+// --- [BARU] STATE & FPS SETTINGS ---
+let gameState = 'intro'; // Mulai dari 'intro'
+let currentCinematicScene = 0; // Tidak ada cinematic aktif
+const introInstruction = document.getElementById('intro-instruction');
+
+// Posisi Kamera Intro (Di atas meja)
+const INTRO_CAM_POS = new THREE.Vector3(8.61, 3.03, -0.66);
+const INTRO_CAM_LOOK = new THREE.Vector3(6.8, 3.5, -5); 
+
+// Limit FPS ke 24 (Cinematic Feel)
+let fpsLimit = 24; 
+let frameInterval = 1 / fpsLimit; 
+let renderDelta = 0;
+const focalLengths = [12, 24, 35, 50, 85]; // Pilihan Lensa
+let currentFocalIndex = 0; // Default index 0 (artinya 24mm)
 
 // 1. SETUP SCENE (FNAF MOOD)
 const scene = new THREE.Scene();
@@ -21,7 +40,10 @@ scene.background = new THREE.Color(0x000000);
 scene.fog = new THREE.FogExp2(0x000000, 0.025); 
 
 const camera = new THREE.PerspectiveCamera(84, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(6.52, 5, 3); 
+camera.position.copy(INTRO_CAM_POS);
+camera.lookAt(INTRO_CAM_LOOK);
+camera.setFocalLength(12);
+// camera.position.set(6.52, 5, 3); 
 
 // --- SETUP SENTER (FLASHLIGHT) ---
 // SpotLight(color, intensity, distance, angle, penumbra, decay)
@@ -29,6 +51,7 @@ const flashlight = new THREE.SpotLight(0xffffff, 150, 40, Math.PI * 0.1, 0.5);
 flashlight.castShadow = true;
 flashlight.position.set(0.3, -0.2, 0); // Kanan Bawah
 flashlight.target.position.set(0, 0, -5); // Target ke depan
+flashlight.intensity = 0; // Default mati
 
 camera.add(flashlight);
 camera.add(flashlight.target); 
@@ -137,6 +160,7 @@ loader.load(
 
                 else if (name.includes('spawn')) {
                     distance = 20;
+                    // useShadow = true;
                 }
                 
                 // Jika lampu biasa (bukan flicker/red), pastikan jaraknya tidak tembus
@@ -350,49 +374,94 @@ loader.load(
 // 6. CONTROLS & EVENTS
 const controls = new PointerLockControls(camera, document.body);
 
-document.addEventListener('click', () => {
-    controls.lock();
-    if (listener.context.state === 'suspended') {
-        listener.context.resume(); 
-    }
-    if (bgmSound.buffer && !bgmSound.isPlaying) {
-        bgmSound.play(); 
-    }
-});
+// document.addEventListener('click', () => {
+//     controls.lock();
+//     if (listener.context.state === 'suspended') {
+//         listener.context.resume(); 
+//     }
+//     if (bgmSound.buffer && !bgmSound.isPlaying) {
+//         bgmSound.play(); 
+//     }
+// });
 
 let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
 let moveUp = false, moveDown = false;
 
 const onKeyDown = (e) => {
-    switch (e.code) {
-        case 'KeyW': moveForward = true; break;
-        case 'KeyA': moveLeft = true; break;
-        case 'KeyS': moveBackward = true; break;
-        case 'KeyD': moveRight = true; break;
-        case 'Space': moveUp = true; break; 
-        case 'ShiftLeft': moveDown = true; break;
-        
-        // --- LOGIC TOMBOL F (OPTIMIZED) ---
-        case 'KeyF':
-            if (flashlight.intensity > 0) {
-                // CUKUP NOL-KAN INTENSITY
-                flashlight.intensity = 0; 
-                // JANGAN ubah castShadow di sini! Biarkan tetap true.
-                console.log("Senter: OFF");
-            } else {
-                flashlight.intensity = 150;
-                // JANGAN ubah castShadow di sini!
-                console.log("Senter: ON");
-            }
-            break;
+    // --- 1. LOGIKA SAAT INTRO SCENE ---
+    if (gameState === 'intro') {
+        if (e.code === 'Digit1') { // Tombol Angka 1
+            console.log("START GAME: Free Roam (60 FPS)");
+            gameState = 'freeroam';
+            
+            // 1. UBAH FPS KE 60 (Agar gameplay lancar)
+            fpsLimit = 60;
+            frameInterval = 1 / fpsLimit;
 
-        case 'KeyG':
-            glitchPass.enabled = !glitchPass.enabled;
-            break;
+            // 2. NYALAKAN SENTER (Agar bisa melihat jalan)
+            flashlight.intensity = 150;
 
-        case 'KeyP':
-            console.log(`POSISI: x:${camera.position.x.toFixed(2)}, y:${camera.position.y.toFixed(2)}, z:${camera.position.z.toFixed(2)}`);
-            break;
+            // 3. Matikan UI & Glitch
+            if (introInstruction) introInstruction.style.display = 'none';
+            glitchPass.enabled = false; 
+            
+            // 4. Lock Mouse & Audio
+            controls.lock();
+            if (listener.context.state === 'suspended') listener.context.resume();
+            if (bgmSound.buffer && !bgmSound.isPlaying) bgmSound.play();
+        }
+        else if (e.code === 'Digit2') { // Tombol Angka 2
+            console.log("START CINEMATIC");
+            currentCinematicScene = 1; // Set cinematic aktif
+            gameState = 'cinematic';
+            if (introInstruction) introInstruction.style.display = 'none';
+            glitchPass.enabled = true;
+
+            setupCinematic(camera, currentCinematicScene);
+        }
+        return; // Stop agar tombol lain (WASD) tidak jalan di intro
+    }
+
+    // --- 2. LOGIKA SAAT FREE ROAM (Gameplay) ---
+    if (gameState === 'freeroam') {
+        switch (e.code) {
+            case 'KeyW': moveForward = true; break;
+            case 'KeyA': moveLeft = true; break;
+            case 'KeyS': moveBackward = true; break;
+            case 'KeyD': moveRight = true; break;
+            case 'Space': moveUp = true; break; 
+            case 'ShiftLeft': moveDown = true; break;
+            
+            case 'KeyF':
+                if (flashlight.intensity > 0) { flashlight.intensity = 0; } 
+                else { flashlight.intensity = 150; }
+                break;
+
+            case 'KeyG':
+                glitchPass.enabled = !glitchPass.enabled;
+                break;
+
+            case 'KeyP':
+                console.log(`POSISI: x:${camera.position.x.toFixed(2)}, y:${camera.position.y.toFixed(2)}, z:${camera.position.z.toFixed(2)}`);
+                break;
+
+            // --- [BARU] GANTI LENSA (FOV) DENGAN TAB ---
+            case 'Tab':
+                e.preventDefault(); // Mencegah Tab pindah fokus ke browser address bar
+                
+                // 1. Pindah ke index lensa berikutnya (Looping)
+                currentFocalIndex = (currentFocalIndex + 1) % focalLengths.length;
+                
+                // 2. Ambil nilai mm baru
+                const newFocalLength = focalLengths[currentFocalIndex];
+                
+                // 3. Terapkan ke kamera
+                camera.setFocalLength(newFocalLength);
+                
+                // 4. Debugging (Cek console)
+                console.log(`Lensa diganti ke: ${newFocalLength}mm`);
+                break;
+        }
     }
 };
 
@@ -421,7 +490,7 @@ bloomPass.strength = 0.0; // Bloom dimatikan (sesuai request terakhir, atau naik
 bloomPass.radius = 0.0;
 
 const glitchPass = new GlitchPass();
-glitchPass.enabled = false; 
+glitchPass.enabled = true; 
 
 const outputPass = new OutputPass();
 
@@ -432,58 +501,65 @@ composer.addPass(bloomPass);
 composer.addPass(glitchPass); 
 composer.addPass(outputPass);
 
-// 8. ANIMATION LOOP (FIXED PHYSICS)
+// 8. ANIMATION LOOP (24 FPS + STATE LOGIC)
 function animate() {
     requestAnimationFrame(animate);
 
-    // Hitung delta time menggunakan Clock (Lebih stabil)
-    let delta = clock.getDelta();
+    // 1. Akumulasi Waktu (Throttle FPS)
+    const delta = clock.getDelta();
+    renderDelta += delta;
 
-    // --- SAFETY CAP: MENCEGAH TELEPORT ---
-    // Jika frame drop parah (misal saat load texture/senter nyala),
-    // batasi delta maksimal 0.1 detik.
-    if (delta > 0.1) delta = 0.1;
-
-    // A. UPDATE MIXER
-    if (mixer) {
-        mixer.update(delta);
-        if (springtrapModel) {
-            springtrapModel.scale.set(1, 1, 1);
-            springtrapModel.position.set(0, 0, 0);
-        }
-    }
-
-    // B. ROTASI BINTANG
+    // 2. Update Background (Animasi Springtrap & Bintang selalu jalan)
+    if (mixer) mixer.update(delta);
+    
     if (rotatingStars.length > 0) {
         rotatingStars.forEach((star) => {
             star.rotation.y += star.userData.rotationSpeed; 
         });
     }
 
-    // C. PERGERAKAN PLAYER
-    if (controls.isLocked === true) {
-        // Dampening (Perlambatan)
-        velocity.x -= velocity.x * 10.0 * delta;
-        velocity.z -= velocity.z * 10.0 * delta;
-        velocity.y -= velocity.y * 10.0 * delta; 
-
-        direction.z = Number(moveForward) - Number(moveBackward);
-        direction.x = Number(moveRight) - Number(moveLeft);
-        direction.normalize();
-
-        const directionY = Number(moveUp) - Number(moveDown);
-        const speed = 50.0; 
+    // 3. Logika Berdasarkan State
+    if (gameState === 'intro') {
+        // KUNCI KAMERA DI POSISI MEJA
+        camera.position.copy(INTRO_CAM_POS);
+        camera.lookAt(INTRO_CAM_LOOK);
         
-        if (moveForward || moveBackward) velocity.z -= direction.z * speed * delta;
-        if (moveLeft || moveRight) velocity.x -= direction.x * speed * delta;
-        if (moveUp || moveDown) velocity.y += directionY * speed * delta;
+        // Pastikan mouse tidak menggerakkan kamera (jika pointer belum lock)
+        // (PointerLockControls otomatis non-aktif jika tidak di-lock, jadi aman)
+    }
+    else if (gameState === 'freeroam') {
+        // LOGIKA FISIKA & PERGERAKAN HANYA DISINI
+        if (controls.isLocked === true) {
+            velocity.x -= velocity.x * 10.0 * delta;
+            velocity.z -= velocity.z * 10.0 * delta;
+            velocity.y -= velocity.y * 10.0 * delta; 
 
-        controls.moveRight(-velocity.x * delta);
-        controls.moveForward(-velocity.z * delta);
-        camera.position.y += velocity.y * delta;
+            direction.z = Number(moveForward) - Number(moveBackward);
+            direction.x = Number(moveRight) - Number(moveLeft);
+            direction.normalize();
+
+            const directionY = Number(moveUp) - Number(moveDown);
+            const speed = 50.0; 
+            
+            if (moveForward || moveBackward) velocity.z -= direction.z * speed * delta;
+            if (moveLeft || moveRight) velocity.x -= direction.x * speed * delta;
+            if (moveUp || moveDown) velocity.y += directionY * speed * delta;
+
+            controls.moveRight(-velocity.x * delta);
+            controls.moveForward(-velocity.z * delta);
+            camera.position.y += velocity.y * delta;
+        }
     }
 
-    composer.render(); 
+    else if (gameState === 'cinematic') {
+        playCinematic(camera, currentCinematicScene, delta);
+    }
+
+    // 4. Render Throttle (Hanya render jika sudah waktunya frame baru / 24fps)
+    if (renderDelta > frameInterval) {
+        composer.render(); 
+        renderDelta %= frameInterval; // Reset timer sisa
+    }
 }
 
 // 9. RESIZE HANDLING
