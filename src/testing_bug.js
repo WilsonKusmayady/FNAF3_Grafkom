@@ -92,10 +92,24 @@ audioLoader.load(
     function(buffer) {
         bgmSound.setBuffer(buffer);
         bgmSound.setLoop(true);   
-        bgmSound.setVolume(0.5);  
+        bgmSound.setVolume(0);  
     },
     undefined,
     (err) => console.log('Error loading audio:', err)
+);
+
+// SETUP AUDIO CINEMATIC (Henry Speech)
+const cinematicSound = new THREE.Audio(listener); // Pakai listener yang sama dengan BGM
+
+audioLoader.load(
+    '../assets/sound/cinematic_audio/henry_speech_audio.mp3', // Pastikan path ini benar
+    function(buffer) {
+        cinematicSound.setBuffer(buffer);
+        cinematicSound.setLoop(false); // Pidato jangan di-loop
+        cinematicSound.setVolume(1.0); // Volume penuh agar terdengar jelas
+    },
+    undefined,
+    (err) => console.log('Error loading cinematic audio:', err)
 );
 
 // 4. LOAD MAP FNAF 3
@@ -247,7 +261,7 @@ loader.load(
                 else if (name.includes('spot')) { 
                     console.log("Lampu Sorot (SpotLight): " + name);
                     // 1. SETUP DEFAULT (Nilai standar jika tidak ada nama khusus)
-                    let intensity = 5;        // Kekuatan cahaya
+                    let intensity = 2;        // Kekuatan cahaya
                     let distance = 12;         // Jarak jangkauan
                     let angle = Math.PI / 2;   // Lebar sorotan (PI/3 = 60 derajat)
                     let penumbra = 0.5;        // Kehalusan pinggiran (0=tajam, 1=halus)
@@ -431,6 +445,19 @@ const controls = new PointerLockControls(camera, document.body);
 let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
 let moveUp = false, moveDown = false;
 
+// --- FITUR RESUME (KLIK UNTUK BALIK KE GAME) ---
+document.addEventListener('click', () => {
+    // Hanya kunci mouse jika kita memang sedang di mode freeroam
+    if (gameState === 'freeroam') {
+        controls.lock(); 
+        
+        // Opsional: Pastikan audio nyala lagi jika sempat mati
+        if (listener.context.state === 'suspended') {
+            listener.context.resume();
+        }
+    }
+});
+
 const onKeyDown = (e) => {
     // --- 1. LOGIKA SAAT INTRO SCENE ---
     if (gameState === 'intro') {
@@ -454,14 +481,43 @@ const onKeyDown = (e) => {
             if (listener.context.state === 'suspended') listener.context.resume();
             if (bgmSound.buffer && !bgmSound.isPlaying) bgmSound.play();
         }
-        else if (e.code === 'Digit2') { // Tombol Angka 2
-            console.log("START CINEMATIC");
-            currentCinematicScene = 1; // Set cinematic aktif
-            gameState = 'cinematic';
-            if (introInstruction) introInstruction.style.display = 'none';
-            glitchPass.enabled = true;
+        else if (e.code === 'Digit2') { 
+            // Cegah tombol ditekan double jika transisi sedang berjalan
+            if (gameState === 'cinematic') return;
 
-            setupCinematic(camera, currentCinematicScene);
+            console.log("TRANSITION START: Glitch & Audio");
+
+            // 1. HILANGKAN UI
+            if (introInstruction) introInstruction.style.display = 'none';
+
+            // 2. NYALAKAN GLITCH (Sebagai Transisi)
+            glitchPass.enabled = true; 
+
+            // 3. AUDIO START (Langsung mainkan audio Henry)
+            // Matikan BGM dulu
+            if (bgmSound.isPlaying) {
+                bgmSound.pause(); 
+            }
+            // Mainkan suara (Intro telepon 1 detik akan terdengar pas glitch)
+            if (cinematicSound.buffer && !cinematicSound.isPlaying) {
+                cinematicSound.play();
+            }
+
+            // 4. DELAY 1 DETIK (1000ms) SEBELUM PINDAH KAMERA
+            setTimeout(() => {
+                console.log("TRANSITION END: Entering Scene 1");
+                
+                // A. Matikan Glitch (Agar cinematic bersih)
+                glitchPass.enabled = false; 
+
+                // B. Pindah State ke Cinematic
+                gameState = 'cinematic';
+                currentCinematicScene = 1; 
+
+                // C. Setup Kamera Cinematic
+                setupCinematic(camera, currentCinematicScene);
+
+            }, 550); // <-- Angka 1000 ini adalah durasi delay (1 detik)
         }
         return; // Stop agar tombol lain (WASD) tidak jalan di intro
     }
@@ -596,7 +652,32 @@ function animate() {
     }
 
     else if (gameState === 'cinematic') {
-        playCinematic(camera, currentCinematicScene, delta);
+        // 1. Jalankan Scene saat ini
+        const isFinished = playCinematic(camera, currentCinematicScene, delta);
+
+        // 2. Jika Scene saat ini selesai...
+        if (isFinished) {
+            console.log(`Scene ${currentCinematicScene} Selesai.`);
+            
+            // --- LOGIKA AUTO INCREMENT ---
+            currentCinematicScene++; // Naikkan nomor scene (+1)
+            
+            // Coba setup scene berikutnya
+            const nextSceneExists = setupCinematic(camera, currentCinematicScene);
+
+            // Jika scene berikutnya TIDAK ADA (return false), berarti film tamat
+            if (!nextSceneExists) {
+                console.log("=== SEMUA CINEMATIC SELESAI ===");
+                
+                // OPSI A: Diam di tempat terakhir (Biarkan kosong)
+                
+                // OPSI B: Balik ke Menu Utama (Uncomment bawah ini)
+                // gameState = 'intro';
+                // if (introInstruction) introInstruction.style.display = 'block';
+                // camera.position.copy(INTRO_CAM_POS);
+                // camera.lookAt(INTRO_CAM_LOOK);
+            }
+        }
     }
 
     // 4. Render Throttle (Hanya render jika sudah waktunya frame baru / 24fps)
