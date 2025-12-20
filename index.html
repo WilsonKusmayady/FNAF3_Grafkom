@@ -1,30 +1,32 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
     <title>FNAF 3 - Cinematic Cutscene</title>
-    
-    <link rel="stylesheet" href="style.css">
-</head>
-<body>
-    <div id="loading">Loading Assets...</div>
-    <div id="intro-instruction" style="
-    position: absolute; 
-    bottom: 20px; 
-    left: 20px; 
-    color: rgba(255,255,255,0.7); 
-    font-family: 'Courier New', monospace; 
-    font-size: 14px;
-    z-index: 999;
-    text-shadow: 1px 1px 2px black;
-    pointer-events: none;
-    ">
-        [1] START SHIFT (FREE ROAM) <br>
-        [2] VIEW CAMERAS (CINEMATIC)
+
+    <link rel="stylesheet" href="style.css" />
+
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <div id="loading" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; font-family: monospace; font-size: 24px">Loading Assets...</div>
+
+    <div
+      id="intro-instruction"
+      style="position: absolute; bottom: 20px; left: 20px; color: rgba(255, 255, 255, 0.7); font-family: 'Courier New', monospace; font-size: 14px; line-height: 1.5; z-index: 999; text-shadow: 1px 1px 2px black; pointer-events: none"
+    >
+      <strong>--- MAIN MODES ---</strong><br />
+      [1] START SHIFT (FREE ROAM)<br />
+      [0] PLAY FULL MOVIE (SEQUENCE)<br />
+      <br />
+      <strong>--- SCENE TEST ---</strong><br />
+      [2] SCENE: HALLWAY WALK<br />
+      [3] SCENE: CCTV CYCLE<br />
+      [4] SCENE: SPRINGTRAP
     </div>
 
     <script type="module" src="/src/testing_bug.js"></script>
-</body>
+  </body>
 </html>
