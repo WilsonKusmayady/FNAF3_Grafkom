@@ -42,7 +42,7 @@ scene.fog = new THREE.FogExp2(0x000000, 0.025);
 const camera = new THREE.PerspectiveCamera(84, window.innerWidth / window.innerHeight, 0.1, 1000);
 camera.position.copy(INTRO_CAM_POS);
 camera.lookAt(INTRO_CAM_LOOK);
-camera.setFocalLength(12);
+camera.setFocalLength(14);
 // camera.position.set(6.52, 5, 3); 
 
 // --- SETUP SENTER (FLASHLIGHT) ---
@@ -92,7 +92,7 @@ audioLoader.load(
     function(buffer) {
         bgmSound.setBuffer(buffer);
         bgmSound.setLoop(true);   
-        bgmSound.setVolume(0);  
+        bgmSound.setVolume(0.5);  
     },
     undefined,
     (err) => console.log('Error loading audio:', err)
@@ -101,7 +101,7 @@ audioLoader.load(
 // 4. LOAD MAP FNAF 3
 const loader = new GLTFLoader();
 loader.load(
-    '../assets/models/non_fix.glb', 
+    '../assets/models/Axel_Request.glb', 
     (gltf) => {
         const map = gltf.scene;
         map.scale.set(1, 1, 1);
@@ -129,6 +129,48 @@ loader.load(
                         child.material.needsUpdate = true;
                     }
                 }
+
+            // --- KATEGORI KHUSUS: EXIT LOGO (Glowing & Spotlight) ---
+            else if (name.includes('exit_logo')) {
+                console.log("Exit Sign Ditemukan: " + name);
+
+                // Konfigurasi Warna (Merah Khas Exit)
+                const exitColor = 0xff0000; // Merah
+
+                // const exitColor = 0x00ff00; // Hijau (Opsional)
+
+                // 1. VISUAL: Bikin Tulisannya Menyala (Neon)
+                if (child.material) {
+                    child.material = child.material.clone();
+                    child.material.color = new THREE.Color(0x000000); // Base hitam biar kontras
+                    child.material.emissive = new THREE.Color(exitColor);
+                    child.material.emissiveIntensity = 1.0; // Terang biar kena efek Bloom
+                    child.material.toneMapped = false;      // Agar warnanya tajam
+                    child.material.needsUpdate = true;
+                }
+
+                // 2. LIGHTING: Bikin Sorotan Lampu (Spotlight)
+                // SpotLight(color, intensity, distance, angle, penumbra, decay)
+                const spotLight = new THREE.SpotLight(exitColor, 35, 20, Math.PI / 4, 0.5);
+                
+                // Posisikan lampu tepat di tengah objek logo
+                spotLight.position.set(0, 0, 0); 
+                
+                spotLight.castShadow = false;
+                spotLight.shadow.bias = -0.0001;
+
+                // --- PENTING: MENGARAHKAN SOROTAN ---
+                // Kita perlu target dummy agar lampu menyorot ke DEPAN logo, bukan ke bawah.
+                // Asumsinya sumbu Z adalah depan. Jika nanti sorotannya miring,
+                // ubah angka di target.position.set(x, y, z)
+                const target = new THREE.Object3D();
+                target.position.set(0, -2, 2); // Menyorot 5 meter ke depan (Z)
+                
+                child.add(target);          // Masukkan target ke dalam grup logo
+                spotLight.target = target;  // Kunci spotlight ke target tersebut
+                
+                child.add(spotLight);       // Masukkan lampu ke dalam grup logo
+            }
 
             // --- KATEGORI 2: LAMPU PENERANG BIASA (PointLight) ---
             else if (name.includes('lamp') && !name.includes('spot')) {
@@ -249,8 +291,8 @@ loader.load(
                     // --- KONFIGURASI VARIABEL ---
                     
                     // A. Settingan Default (Untuk Screen 1 - Baru/Terang)
-                    let intensity = 15;
-                    let distance = 30;
+                    let intensity = 12;
+                    let distance = 20;
                     let useShadow = true;
                     
                     // Warna & Visual Layar Default
@@ -364,6 +406,8 @@ loader.load(
         if (gltf.animations && gltf.animations.length > 0) {
             mixer = new THREE.AnimationMixer(model); 
             const action = mixer.clipAction(gltf.animations[0]); 
+            // 0 idle animation, 1 active animation, 2 Kejang kejang, 3 shutdown, 4 Mati Static, 5 Hidup static, 6 Kejang kejang 2, 8 Jump scare?, 9 Shutdown animation final
+            // Kalau pakai animation 9 ubah container scale nya menjadi 1.5-2.5 dan position set disesuaikan
             action.play(); 
         }
     },

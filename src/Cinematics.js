@@ -1,66 +1,78 @@
-// File: Cinematics.js
 import * as THREE from 'three';
 
-let progress = 0; // Progress animasi dari 0.0 ke 1.0
+// --- VARIABEL GLOBAL PROGRESS ---
+let progress = 0; 
+let isSceneFinished = false; // Penanda jika scene sudah kelar
 
 // --- KONFIGURASI SCENE ---
 const SCENE_1 = {
-    // 1. Titik Awal (Posisi dekat bintang)
-    startPos: new THREE.Vector3(5.5, 4.0, -4.0), 
+    // 1. Koordinat Awal (Start)
+    startPos: new THREE.Vector3(8.43, 5.87, -25.62), 
     
-    // 2. Titik Akhir (Posisi berhenti setelah mundur)
-    // Gunakan tombol 'P' di game untuk mencari koordinat ini
-    endPos:   new THREE.Vector3(5.5, 4.0, 5.0), 
+    // 2. Koordinat Akhir (End)
+    endPos:   new THREE.Vector3(8.97, 5.87, -25.55), 
     
-    // 3. Titik Fokus (Melihat Bintang)
-    lookAt:   new THREE.Vector3(5.5, 4.0, -10.0), 
+    // 3. Titik Fokus (Arah Mesin Arcade/Bintang)
+    lookAt:   new THREE.Vector3(-10.42, 3.03, -23.69),
     
-    // 4. Durasi (Berapa detik gerakan dari A ke B?)
-    duration: 20.0, 
+    // 4. Durasi
+    duration: 5.0, // 5 Detik
     
-    // 5. Tilt (Miring)
-    tilt: 0.2 
+    // 5. Kemiringan (Tilt)
+    tilt: 2.4, // Miring ekstrim sesuai request
+    
+    // 6. [PENTING] FOV / Lensa Kamera
+    focalLength: 12 // 35mm (Cinematic Standard)
 };
 
-// Fungsi Setup: Dipanggil SEKALI saat tombol '2' ditekan
+// Fungsi Setup: Dipanggil SEKALI saat masuk Scene 1
 export function setupCinematic(camera, sceneNumber) {
     if (sceneNumber === 1) {
-        console.log("Cinematics: Setup Scene 1 (Lerp Movement)");
+        console.log("Cinematics: Setup Scene 1 (Star Slide)");
         
-        // Reset progress ke 0 setiap kali scene dimulai
         progress = 0; 
+        isSceneFinished = false;
 
-        // Set posisi awal dan arah pandang
+        // 1. Set Posisi & Rotasi
         camera.position.copy(SCENE_1.startPos);
         camera.lookAt(SCENE_1.lookAt);
+        
+        // Terapkan Tilt (Rotasi Z) setelah lookAt
         camera.rotation.z = SCENE_1.tilt;
+
+        // 2. Set FOV (Lensa)
+        if (camera.setFocalLength) {
+            camera.setFocalLength(SCENE_1.focalLength);
+        }
     }
 }
 
-// Fungsi Play: Dipanggil SETIAP FRAME di animate loop
+// Fungsi Play: Dipanggil SETIAP FRAME
 export function playCinematic(camera, sceneNumber, delta) {
     if (sceneNumber === 1) {
-        // Cek apakah animasi sudah selesai (progress >= 1.0)
+        // Jika animasi belum selesai
         if (progress < 1.0) {
             
-            // Tambahkan progress berdasarkan waktu (delta)
-            // Rumus: delta / durasi total
+            // Tambahkan progress
             progress += delta / SCENE_1.duration;
 
-            // Pastikan tidak lewat dari 1.0
+            // Cap di 1.0
             if (progress > 1.0) progress = 1.0;
 
-            // --- INTI PERGERAKAN (LERP) ---
-            // Menggerakkan kamera dari startPos ke endPos berdasarkan % progress
+            // Gerakkan kamera (Lerp)
             camera.position.lerpVectors(SCENE_1.startPos, SCENE_1.endPos, progress);
             
-            // Opsional: Jika ingin efek smooth (pelan di awal/akhir), gunakan ini:
-            // let smoothProgress = progress * (2 - progress); // Ease-out
-            // camera.position.lerpVectors(SCENE_1.startPos, SCENE_1.endPos, smoothProgress);
-        } 
-        else {
-            // Jika progress sudah 1.0, kamera diam di tempat (Berhenti).
-            // Anda bisa menambahkan logika lain di sini, misal pindah scene otomatis.
+            // Opsional: Matikan lookAt di sini agar tilt tidak kereset
+            // camera.lookAt(SCENE_1.lookAt); 
+            
+        } else {
+            // --- JIKA WAKTU HABIS (5 DETIK LEWAT) ---
+            if (!isSceneFinished) {
+                console.log("Scene 1 Selesai. Menunggu Scene 2...");
+                isSceneFinished = true;
+                
+                // Nanti di sini kita tambahkan logika transisi ke Scene 2
+            }
         }
     }
 }
