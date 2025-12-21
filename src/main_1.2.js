@@ -8,10 +8,10 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { GlitchPass } from "three/examples/jsm/postprocessing/GlitchPass.js";
 
 // --- IMPORTS ---
-import { loadSpringtrap, updateSpringtrap, setSpringtrapVisible, startSpringtrapSequence, getWalkingModel } from "./Springtrap_walking.js";
+import { loadSpringtrap, updateSpringtrap, setSpringtrapVisible, startSpringtrapSequence, getWalkingModel, getBodyCollider } from "./Springtrap_walking.js";
 import { setupCinematic, playCinematic, triggerScene7, resetScene7Trigger } from "./Cinematics.js";
 import { CollisionSystem } from './player/Collision.js';
-import { EnemyCollisionSystem } from './player/EnemyCollision.js'
+import { EnemyCollisionSystem } from './player/EnemyCollision.js';
 
 // --- 1. GLOBAL VARIABLES & CONFIG ---
 const clock = new THREE.Clock();
@@ -310,33 +310,76 @@ loader.load("../assets/models/mapfnaf3_1.glb", (gltf) => {
     console.log(`Map Loaded. Collision Objects: ${collisionSystem.collidableMeshList.length}`);
 }, (xhr) => console.log((xhr.loaded / xhr.total) * 100 + "% loaded"), (error) => console.error("Error loading map:", error));
 
-// 7. LOAD SPRINGTRAP (BACKGROUND)
+// 7. LOAD SPRINGTRAP (BACKGROUND / IDLE)
 loader.load("../assets/models/springtrap_animated.glb", (gltf) => {
     const model = gltf.scene;
-    springtrapModel = model;
+    springtrapModel = model; // Global var reference
+    
     const container = new THREE.Group();
     container.add(model);
     container.scale.set(3.5, 3.5, 3.5);
-    container.position.set(5.5, 3, 0);
-    model.position.set(0, 0, 0); model.scale.set(1, 1, 1); model.rotation.set(0, 0, 0);
+    container.position.set(5.5, 3, 0); // Posisi di depan Office
+    
+    // Reset transform model internal
+    model.position.set(0, 0, 0); 
+    model.rotation.set(0, 0, 0);
+
+    // -------------------------------------------------------------
+    // [FIX] MEMBUAT HITBOX FISIK MANUAL UNTUK SPRINGTRAP IDLE
+    // -------------------------------------------------------------
+    // Agar player tidak bisa menembus badannya
+    const geometry = new THREE.BoxGeometry(0.6, 2.5, 0.6); // Ukuran badan
+    const material = new THREE.MeshBasicMaterial({ 
+        color: 0xff0000, 
+        wireframe: true,
+        visible: false // Sembunyikan (muncul kalau Tab ditekan)
+    });
+    
+    const idleCollider = new THREE.Mesh(geometry, material);
+    idleCollider.name = "COL_IdleBody";
+    idleCollider.position.set(0, 1.25, 0); // Center di badan
+    
+    // Helper untuk debug toggle nanti
+    idleCollider.userData.debugMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000, wireframe: true });
+    idleCollider.userData.originalMaterial = new THREE.MeshBasicMaterial({ visible: false });
+
+    // Masukkan ke container & sistem collision
+    container.add(idleCollider);
+    collisionSystem.add(idleCollider); 
+    // -------------------------------------------------------------
+
     scene.add(container);
-    enemyCollision.addEnemy(container, 2.0, "Springtrap Office Window");
+
+    // [FIX] DAFTARKAN KILL ZONE (BOLA JUMPSCARE)
+    // Radius 2.5 meter (Agak besar biar kerasa bahayanya)
+    enemyCollision.addEnemy(container, 2.5, "Springtrap Idle (Window)");
+
+    // Shadow & Material
     model.traverse((child) => {
       if (child.isMesh) {
-        child.castShadow = true; child.receiveShadow = true;
-        if (child.material) { child.material.roughness = 0.8; child.material.metalness = 0.1; }
+        child.castShadow = true; 
+        child.receiveShadow = true;
+        if (child.material) { 
+            child.material.roughness = 0.8; 
+            child.material.metalness = 0.1; 
+        }
       }
     });
+
+    // Animasi Idle
     if (gltf.animations && gltf.animations.length > 0) {
       springtrapMixer = new THREE.AnimationMixer(model);
       const action = springtrapMixer.clipAction(gltf.animations[0]);
       action.play();
     }
+    
+    console.log("Springtrap Idle: Physics & Kill Zone Ready.");
+
   }, undefined, (error) => console.error("Error loading Springtrap BG:", error));
 
 // Load Walking Springtrap Module
 loadSpringtrap(scene);
-enemyCollision.addEnemy(springtrapModel, 2.0, "Springtrap Walking (Hallway)");
+// enemyCollision.addEnemy(springtrapModel, 2.0, "Springtrap Walking (Hallway)");
 
 // 8. CONTROLS & FUNCTIONS
 const controls = new PointerLockControls(camera, document.body);
@@ -607,36 +650,58 @@ function animate() {
     camera.position.copy(INTRO_CAM_POS);
     camera.lookAt(INTRO_CAM_LOOK);
   } 
-// --- FREEROAM DENGAN PHYSICS & ENEMY DETECTION ---
-  else if (gameState === "freeroam") {
+  // --- FREEROAM DENGAN PHYSICS & ENEMY DETECTION ---
+   else if (gameState === "freeroam") {
+    // Pastikan visible
     setSpringtrapVisible(true);
     if (springtrapModel) springtrapModel.visible = true;
     cinematicCamLight.intensity = 0;
 
     if (controls.isLocked === true) {
-      // 1. Daftarkan Springtrap Hallway ke sistem collision (Cek sekali saja)
+      
+      // =========================================================
+      // [FIX] LOGIKA SPRINGTRAP WALKING (HALLWAY)
+      // =========================================================
+      
+      // Daftarkan SEKALI SAJA saat objeknya sudah siap
       if (!window.hasRegisteredWalkingSpringtrap) {
-          const walkingMesh = getWalkingModel(); // Diambil dari import
-          if (walkingMesh) {
-              // Radius 1.5 meter = Mati
-              enemyCollision.addEnemy(walkingMesh, 1.5, "Springtrap Hallway");
+          const walkingGroup = getWalkingModel(); // Container Utama (Posisi gerak)
+          const physicalBox = getBodyCollider();  // Kotak Merah (Collision Tembok)
+
+          // Pastikan keduanya ada sebelum didaftarkan
+          if (walkingGroup && physicalBox) {
+              
+              // 1. KILL ZONE (BOLA MERAH)
+              // Radius diperbesar jadi 2.2 meter agar tidak perlu "mencium" robot baru mati
+              enemyCollision.addEnemy(walkingGroup, 2.2, "Springtrap Walking (Hallway)");
+              
+              // 2. PHYSICAL BODY (KOTAK MERAH)
+              // Daftarkan ke sistem tembok agar player mandek
+              collisionSystem.add(physicalBox);
+              
+              // Setup visual debug untuk kotak ini
+              physicalBox.userData.debugMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000, wireframe: true });
+              physicalBox.userData.originalMaterial = new THREE.MeshBasicMaterial({ visible: false });
+
               window.hasRegisteredWalkingSpringtrap = true;
-              console.log("💀 Springtrap Hallway Registered for Kills!");
+              console.log("Springtrap Walking: Physics & Kill Zone Registered!");
           }
       }
 
-      // 2. Cek Kematian (Jarak Player vs Musuh)
+      // CEK KEMATIAN (JUMPSCARE CHECKER)
       if (enemyCollision.checkDeath(camera.position)) {
-          console.log("GAMEOVER - JUMPSCARE!");
-          // Disini nanti panggil fungsi Jumpscare screen
-          // Sementara reset posisi dulu
+          console.log("💀 JUMPSCARE TRIGGERED!");
+          
+          // Efek Mati: Stop Gerak & Reset
           velocity.set(0, 0, 0);
           camera.position.set(8.0, 3.0, 0.0); 
+          
+          // TODO: Play Sound Jumpscare disini
       }
       // ---------------------------------------------------------
 
 
-      // --- PHYSICS ENGINE (GRAVITASI & GERAK) ---
+      // --- PHYSICS ENGINE (KITA) ---
       velocity.x -= velocity.x * 10.0 * delta;
       velocity.z -= velocity.z * 10.0 * delta;
       velocity.y -= GRAVITY * delta; 
@@ -650,7 +715,8 @@ function animate() {
       if (moveForward || moveBackward) velocity.z -= direction.z * speed * delta;
       if (moveLeft || moveRight) velocity.x -= direction.x * speed * delta;
 
-      // 3. HORIZONTAL COLLISION (Wall)
+      // 3. HORIZONTAL COLLISION (Wall Check)
+      // Sekarang ini JUGA mengecek Hitbox Springtrap!
       const camDir = new THREE.Vector3();
       camera.getWorldDirection(camDir);
       camDir.y = 0; camDir.normalize();
@@ -663,24 +729,26 @@ function animate() {
 
       if (intendedMove.length() > 0) {
           const moveDirNorm = intendedMove.clone().normalize();
+          
+          // Jika nabrak tembok ATAU nabrak Springtrap
           if (!collisionSystem.checkWall(camera.position, moveDirNorm)) {
               controls.moveRight(-velocity.x * delta);
               controls.moveForward(-velocity.z * delta);
           } else {
-              velocity.x = 0; velocity.z = 0;
+              // Berhenti total
+              velocity.x = 0; 
+              velocity.z = 0;
           }
       }
 
       // 4. CHECK CEILING
       if (velocity.y > 0 && collisionSystem.checkCeiling(camera.position)) velocity.y = 0; 
 
-      // 5. CHECK FLOOR (Snap & Gravity)
+      // 5. CHECK FLOOR
       const groundInfo = collisionSystem.getGroundHeight(camera.position);
       if (groundInfo) {
           const waistToFloorDist = groundInfo.distance;
           const distFeetToFloor = waistToFloorDist - 1.3; 
-
-          // Snap Logic (Toleransi 0.25)
           if (distFeetToFloor <= 0.25 && velocity.y <= 0) {
               velocity.y = 0;
               camera.position.y = groundInfo.point.y + PLAYER_HEIGHT; 
@@ -688,14 +756,8 @@ function animate() {
           }
       }
 
-      // Apply Gravity
       camera.position.y += velocity.y * delta;
-
-      // Void Respawn
-      if (camera.position.y < -20) {
-          velocity.y = 0;
-          camera.position.set(8.0, 3.0, 0.0); 
-      }
+      if (camera.position.y < -20) { velocity.y = 0; camera.position.set(8.0, 3.0, 0.0); }
     }
   }
   else if (gameState === "cinematic") {

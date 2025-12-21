@@ -5,6 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 let container = null;
 let mixer = null;
 let isMoving = false;
+let bodyMesh = null; // Referensi ke Object_8 asli
 
 // Konfigurasi Springtrap
 const CONFIG = {
@@ -17,19 +18,25 @@ const CONFIG = {
   stopDistance: 0.1,
 };
 
-// --- [BARU] FUNGSI GETTER POSISI ---
-// Agar Cinematics.js bisa tahu posisi Springtrap secara realtime
+// --- GETTERS ---
+export function getWalkingModel() { return container; }
+
+// [UBAH] Mengembalikan Mesh Asli Object_8, bukan kotak invisible
+export function getBodyMesh() { return bodyMesh; } 
+
 export function getSpringtrapPosition() {
   if (container) return container.position.clone();
-  return new THREE.Vector3(0, 0, 0); // Fallback
+  return new THREE.Vector3(0, 0, 0); 
 }
 
+// --- MAIN LOADER ---
 export function loadSpringtrap(scene) {
   const loader = new GLTFLoader();
   loader.load(
     CONFIG.path,
     (gltf) => {
       const model = gltf.scene;
+      
       container = new THREE.Group();
       container.add(model);
       container.scale.set(CONFIG.scale, CONFIG.scale, CONFIG.scale);
@@ -37,22 +44,50 @@ export function loadSpringtrap(scene) {
 
       model.position.set(0, 0, 0);
       model.rotation.set(0, Math.PI, 0);
-      scene.add(container);
 
+      // -----------------------------------------------------------
+      // [LOGIKA BARU] SIAPKAN OBJECT_8 SEBAGAI COLLISION
+      // -----------------------------------------------------------
       model.traverse((child) => {
         if (child.isMesh) {
-          child.castShadow = true;
-          child.receiveShadow = true;
+            child.castShadow = true;
+            child.receiveShadow = true;
+            
+            // Simpan material asli dulu (Penting untuk toggle debug)
+            if(child.material) {
+                child.userData.originalMaterial = child.material.clone();
+            }
+
+            // Cek apakah ini BODY UTAMA (Object_8)
+            if (child.name === "Object_8") {
+                bodyMesh = child; // Simpan referensi
+                
+                // Siapkan Material Debug (Wireframe Merah) mirip Map
+                child.userData.debugMaterial = new THREE.MeshBasicMaterial({ 
+                    color: 0xff0000, 
+                    wireframe: true,
+                    transparent: true,
+                    opacity: 0.5
+                });
+                
+                console.log("Springtrap Walking: Object_8 Found & Prepared for Collision.");
+            }
         }
       });
+      // -----------------------------------------------------------
 
+      scene.add(container);
+
+      // Animasi
       if (gltf.animations && gltf.animations.length > 0) {
         mixer = new THREE.AnimationMixer(model);
-        const action = mixer.clipAction(gltf.animations[16]);
+        const clip = gltf.animations.length > 16 ? gltf.animations[16] : gltf.animations[0];
+        const action = mixer.clipAction(clip); 
         action.timeScale = CONFIG.animSpeed;
         action.play();
       }
-      container.visible = true;
+      
+      container.visible = true; 
     },
     undefined,
     (error) => console.error(error)
@@ -61,7 +96,6 @@ export function loadSpringtrap(scene) {
 
 export function startSpringtrapSequence() {
   if (container) {
-    console.log("Springtrap: START WALKING!");
     container.position.copy(CONFIG.startPos);
     container.visible = true;
     isMoving = true;
@@ -81,16 +115,11 @@ export function updateSpringtrap(delta) {
       container.lookAt(target.x, currentPos.y, target.z);
       container.position.add(direction.multiplyScalar(CONFIG.walkSpeed * delta));
     } else {
-      container.position.copy(CONFIG.startPos); // Opsional: Loop balik
-      // isMoving = false; // Atau stop
+      container.position.copy(CONFIG.startPos); 
     }
   }
 }
 
 export function setSpringtrapVisible(isVisible) {
   if (container) container.visible = isVisible;
-}
-
-export function getWalkingModel() {
-    return container; // Mengembalikan object Group Springtrap
 }

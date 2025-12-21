@@ -1,139 +1,152 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FNAF 3 - Cinematic Cutscene</title>
-    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css" />
 
-    <style>
-      /* --- CSS UNTUK TITLE CARD OVERLAY --- */
-      #title-card-overlay {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background-color: #000;
-        z-index: 9999; /* Pastikan di atas semuanya */
-        display: none; /* Sembunyi dulu */
-        justify-content: center;
-        align-items: center;
-        font-family: "VT323", monospace;
-        text-transform: uppercase;
-      }
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FNAF 3 - Cinematic Cutscene</title>
+  <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
 
-      .terminal-container {
-        text-align: center;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 0.5rem;
-      }
+  <style>
+    /* --- CSS UNTUK TITLE CARD OVERLAY --- */
+    #title-card-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #000;
+      z-index: 9999;
+      /* Pastikan di atas semuanya */
+      display: none;
+      /* Sembunyi dulu */
+      justify-content: center;
+      align-items: center;
+      font-family: "VT323", monospace;
+      text-transform: uppercase;
+    }
 
-      .text-line {
-        font-size: 2rem;
-        white-space: pre-wrap;
-        min-height: 2.4rem;
-        display: block;
-      }
+    .terminal-container {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+    }
 
-      #title-line {
-        font-size: 4rem;
-        font-weight: bold;
-        letter-spacing: 3px;
-        margin-top: 1.5rem;
-      }
+    .text-line {
+      font-size: 2rem;
+      white-space: pre-wrap;
+      min-height: 2.4rem;
+      display: block;
+    }
 
-      /* Warna Neon */
-      .neon-green {
-        color: #39ff14;
-        text-shadow: 0 0 5px #39ff14, 0 0 10px #39ff14;
-      }
-      .neon-red {
-        color: #ff073a;
-        text-shadow: 0 0 10px #ff073a, 0 0 20px #ff073a;
-      }
+    #title-line {
+      font-size: 4rem;
+      font-weight: bold;
+      letter-spacing: 3px;
+      margin-top: 1.5rem;
+    }
 
-      /* Animasi Kursor & Glitch */
-      .typing::after {
-        content: "█";
-        display: inline-block;
-        margin-left: 2px;
-        animation: blink 0.8s infinite;
-      }
-      @keyframes blink {
-        0%,
-        100% {
-          opacity: 1;
-        }
-        50% {
-          opacity: 0;
-        }
-      }
+    /* Warna Neon */
+    .neon-green {
+      color: #39ff14;
+      text-shadow: 0 0 5px #39ff14, 0 0 10px #39ff14;
+    }
 
-      .scanlines {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.2) 50%);
-        background-size: 100% 4px;
-        pointer-events: none;
-        opacity: 0.6;
+    .neon-red {
+      color: #ff073a;
+      text-shadow: 0 0 10px #ff073a, 0 0 20px #ff073a;
+    }
+
+    /* Animasi Kursor & Glitch */
+    .typing::after {
+      content: "█";
+      display: inline-block;
+      margin-left: 2px;
+      animation: blink 0.8s infinite;
+    }
+
+    @keyframes blink {
+
+      0%,
+      100% {
+        opacity: 1;
       }
 
-      .glitch-effect {
-        animation: glitch-anim 0.1s linear infinite;
+      50% {
+        opacity: 0;
       }
-      @keyframes glitch-anim {
-        0% {
-          transform: translate(2px, 0);
-        }
-        20% {
-          transform: translate(-2px, 0);
-        }
-        40% {
-          transform: translate(0, 2px);
-        }
-        60% {
-          transform: translate(0, -2px);
-        }
-        80% {
-          transform: translate(-2px, 0);
-        }
-        100% {
-          transform: translate(2px, 0);
-        }
+    }
+
+    .scanlines {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.2) 50%);
+      background-size: 100% 4px;
+      pointer-events: none;
+      opacity: 0.6;
+    }
+
+    .glitch-effect {
+      animation: glitch-anim 0.1s linear infinite;
+    }
+
+    @keyframes glitch-anim {
+      0% {
+        transform: translate(2px, 0);
       }
 
-      .hidden {
-        display: none;
+      20% {
+        transform: translate(-2px, 0);
       }
-    </style>
-  </head>
-  <body>
-    <div id="loading">Loading Assets...</div>
 
-    <div
-      id="intro-instruction"
-      style="position: absolute; bottom: 20px; left: 20px; color: rgba(255, 255, 255, 0.7); font-family: 'Courier New', monospace; font-size: 14px; z-index: 999; text-shadow: 1px 1px 2px black; pointer-events: none"
-    >
-      [1] START SHIFT (FREE ROAM) <br />
-      [2] VIEW CAMERAS (CINEMATIC)
+      40% {
+        transform: translate(0, 2px);
+      }
+
+      60% {
+        transform: translate(0, -2px);
+      }
+
+      80% {
+        transform: translate(-2px, 0);
+      }
+
+      100% {
+        transform: translate(2px, 0);
+      }
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="loading">Loading Assets...</div>
+
+  <div id="intro-instruction"
+    style="position: absolute; bottom: 20px; left: 20px; color: rgba(255, 255, 255, 0.7); font-family: 'Courier New', monospace; font-size: 14px; z-index: 999; text-shadow: 1px 1px 2px black; pointer-events: none">
+    [1] START SHIFT (FREE ROAM) <br />
+    [2] VIEW CAMERAS (CINEMATIC)
+  </div>
+
+  <div id="title-card-overlay">
+    <div class="scanlines"></div>
+    <div class="terminal-container">
+      <div id="line-1" class="text-line neon-green hidden"></div>
+      <div id="line-2" class="text-line neon-green hidden"></div>
+      <div id="title-line" class="text-line neon-green hidden"></div>
     </div>
+  </div>
 
-    <div id="title-card-overlay">
-      <div class="scanlines"></div>
-      <div class="terminal-container">
-        <div id="line-1" class="text-line neon-green hidden"></div>
-        <div id="line-2" class="text-line neon-green hidden"></div>
-        <div id="title-line" class="text-line neon-green hidden"></div>
-      </div>
-    </div>
+  <script type="module" src="/src/main_2.js"></script>
+</body>
 
-    <script type="module" src="/src/main_1.2.js"></script>
-  </body>
 </html>
