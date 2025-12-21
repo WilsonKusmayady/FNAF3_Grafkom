@@ -130,6 +130,11 @@ scene.add(ambientLight);
 const hemiLight = new THREE.HemisphereLight(0xffffff, 0x080820, 0.05);
 scene.add(hemiLight);
 
+// Default Freeroam Lighting (Constants)
+const DEFAULT_SUNLIGHT = sunLight.intensity;
+const DEFAULT_AMBIENT = ambientLight.intensity;
+const DEFAULT_FOG = scene.fog.density;
+
 // --- 5. Audio ---
 const listener = new THREE.AudioListener();
 camera.add(listener);
@@ -422,6 +427,7 @@ function toggleDebugMode() {
         sunLight.intensity = 1.0; 
         ambientLight.intensity = 2.0;
         scene.fog.density = 0;
+        flashlight.intensity = 0; // Turn off flashlight in debug mode (bright lights make it unnecessary)
         glitchPass.enabled = false;
         
         // Update collision mats
@@ -432,10 +438,11 @@ function toggleDebugMode() {
         });
 
     } else {
-        // Mode Gelap Normal
-        sunLight.intensity = 0;
-        ambientLight.intensity = 0.5;
-        scene.fog.density = 0.025;
+        // Restore Default Lighting
+        sunLight.intensity = DEFAULT_SUNLIGHT;
+        ambientLight.intensity = DEFAULT_AMBIENT;
+        scene.fog.density = DEFAULT_FOG;
+        flashlight.intensity = 150; // Restore flashlight to freeroam default
         if(gameState !== "freeroam") glitchPass.enabled = true;
         else glitchPass.enabled = false;
         
@@ -510,6 +517,9 @@ const onKeyDown = (e) => {
       controls.lock();
       
       // Restore all lighting to freeroam defaults
+      sunLight.intensity = DEFAULT_SUNLIGHT;
+      ambientLight.intensity = DEFAULT_AMBIENT;
+      scene.fog.density = DEFAULT_FOG;
       flashlight.intensity = 150;
       cctvLight.intensity = 0;
       glitchPass.enabled = false;
