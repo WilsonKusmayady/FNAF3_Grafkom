@@ -18,6 +18,10 @@ let mixer;
 let springtrapModel = null;
 const rotatingStars = [];
 
+// [BARU] Variable untuk Scrap Baby
+let scrapBabyMixer; 
+let scrapBabyModel = null;
+
 // --- [BARU] STATE & FPS SETTINGS ---
 let gameState = 'intro'; // Mulai dari 'intro'
 let currentCinematicScene = 0; // Tidak ada cinematic aktif
@@ -429,6 +433,58 @@ loader.load(
     (error) => console.error('Error loading Springtrap:', error)
 );
 
+// // 6. [BARU] LOAD SCRAP BABY
+// loader.load(
+//     '../assets/models/scrap_baby.glb', 
+//     (gltf) => {
+//         const model = gltf.scene;
+//         scrapBabyModel = model;
+
+//         // [BARU] LOGIKA RESET PIVOT KE TENGAH
+//         // 1. Hitung kotak pembungkus (Bounding Box) model
+//         const box = new THREE.Box3().setFromObject(model);
+//         const center = box.getCenter(new THREE.Vector3());
+
+//         // 2. Geser model berlawanan arah dari pusatnya supaya jadi di (0,0,0)
+//         model.position.sub(center); 
+
+//         // 3. Masukkan ke Container
+//         const container = new THREE.Group();
+//         container.add(model);
+
+//         // --- KONFIGURASI POSISI & ROTASI ---
+//         container.scale.set(2.0, 2.0, 2.0); 
+//         // container.position.set(-0.55, -1.0, -26.0); 
+//         container.position.set(-9.15, -1.0, -23.65);
+
+//         // Sekarang aman untuk diputar, dia akan berputar di tempat (tidak mengayun)
+//         container.rotation.y = Math.PI; // Menghadap Depan
+//         // atau
+//         // container.rotation.y = -Math.PI / 2; // Menghadap Samping
+
+//         scene.add(container);
+
+//         // [DEBUG] BANTUAN VISUAL (Hapus jika sudah ketemu)
+//         // Ini akan memunculkan kotak merah di sekitar model, jadi kelihatan dia ada di mana
+//         const helper = new THREE.BoxHelper(container, 0xff0000);
+//         scene.add(helper);
+
+//         // Setup Animasi (Jika modelnya punya animasi)
+//         if (gltf.animations && gltf.animations.length > 0) {
+//             scrapBabyMixer = new THREE.AnimationMixer(model);
+            
+//             // Mainkan animasi pertama (biasanya Idle/Walk)
+//             const action = scrapBabyMixer.clipAction(gltf.animations[3]);
+//             action.play();
+            
+//             console.log("Scrap Baby Animation Loaded");
+//         }
+        
+//         console.log("Scrap Baby Loaded Successfully");
+        
+//     },
+// );
+
 // 6. CONTROLS & EVENTS
 const controls = new PointerLockControls(camera, document.body);
 
@@ -611,6 +667,8 @@ function animate() {
 
     // 2. Update Background (Animasi Springtrap & Bintang selalu jalan)
     if (mixer) mixer.update(delta);
+
+    if (scrapBabyMixer) scrapBabyMixer.update(delta);
     
     if (rotatingStars.length > 0) {
         rotatingStars.forEach((star) => {
