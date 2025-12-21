@@ -359,6 +359,9 @@ loader.load("../assets/models/springtrap_animated.glb", (gltf) => {
             child.receiveShadow = true;
             
             // Save original mat
+            if(child.material) {
+                child.userData.originalMaterial = child.material.clone();
+            }
 
             // Object_8 (Body)
             if (child.name === "Object_8") {
@@ -502,10 +505,14 @@ const onKeyDown = (e) => {
   if (e.code === "KeyC") { 
     sequenceActive = false;
     if (gameState === "cctv") {
+      // Exit CCTV mode - restore freeroam settings
       gameState = "freeroam";
       controls.lock();
-      glitchPass.enabled = false;
+      
+      // Restore all lighting to freeroam defaults
+      flashlight.intensity = 150;
       cctvLight.intensity = 0;
+      glitchPass.enabled = false;
       camera.setFocalLength(24);
     } else if (gameState === "freeroam") {
       autoCycleTimer = 0;

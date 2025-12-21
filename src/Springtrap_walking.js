@@ -55,7 +55,7 @@ export function loadSpringtrap(scene) {
 
             // Check Object_8 (Body)
             if (child.name === "Object_8") {
-                // Save ref
+                bodyMesh = child; // Save ref
                 
                 // Debug Mat (Red)
                 child.userData.debugMaterial = new THREE.MeshBasicMaterial({ 
