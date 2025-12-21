@@ -103,6 +103,39 @@ const SCENE_6 = {
     focalLength: 24
 }
 
+export let triggerScene7 = false; // Sinyal untuk Scene 7
+
+export function resetScene7Trigger() {
+    triggerScene7 = false;
+}
+
+const SCENE_7 = {
+    // pos: new THREE.Vector3(-7.17, 1.41, -23.83) tes_animasi_jalan.js:594:21
+    // lookAt: new THREE.Vector3(-7.55, 1.63, -13.84)
+    startPos: new THREE.Vector3(-7.17, 1.41, -23.83),
+    endPos:   new THREE.Vector3(-7.17, 1.41, -23.83),
+    lookAt:   new THREE.Vector3(-7.55, 1.63, -13.84),
+    duration: 7.0,
+    tilt: Math.PI,
+    focalLength: 12
+}
+
+
+const SCENE_8 = {
+    // 1. Titik Awal (Posisi dekat bintang)
+    startPos: new THREE.Vector3(5.5, 4.0, -4.0), 
+    // 2. Titik Akhir (Posisi berhenti setelah mundur)
+    // Gunakan tombol 'P' di game untuk mencari koordinat ini
+    endPos:   new THREE.Vector3(5.5, 4.0, 5.0), 
+    // 3. Titik Fokus (Melihat Bintang)
+    lookAt:   new THREE.Vector3(5.5, 4.0, -10.0), 
+    // 4. Durasi (Berapa detik gerakan dari A ke B?)
+    duration: 20.0, 
+    // 5. Tilt (Miring)
+    tilt: 0.2,
+    focalLength: 24
+}
+
 // --- FUNGSI SETUP ---
 // Mengembalikan TRUE jika scene ditemukan, FALSE jika tidak ada (habis)
 export function setupCinematic(camera, sceneNumber) {
@@ -170,6 +203,29 @@ export function setupCinematic(camera, sceneNumber) {
         return true;
     }
 
+    // --- SCENE 7 (UPDATE) ---
+    else if (sceneNumber === 7) {
+        console.log("Cinematics: Setup Scene 7 (Springtrap Walk)");
+        camera.position.copy(SCENE_7.startPos);
+        camera.lookAt(SCENE_7.lookAt);
+        camera.rotation.z = SCENE_7.tilt;
+        if (camera.setFocalLength) camera.setFocalLength(SCENE_7.focalLength);
+        
+        // [PENTING] NYALAKAN SINYAL
+        triggerScene7 = true; 
+        
+        return true;
+    }
+
+    // --- SCENE 8 ---
+    else if (sceneNumber === 8) {
+        console.log("Cinematics: Setup Scene 8 (Star Backward)");
+        camera.position.copy(SCENE_8.startPos);
+        camera.lookAt(SCENE_8.lookAt);
+        camera.rotation.z = SCENE_8.tilt;
+        if (camera.setFocalLength) camera.setFocalLength(SCENE_8.focalLength);
+        return true; // Berhasil
+    }
 
     // --- JIKA SCENE TIDAK DITEMUKAN (Nomor 3, 4, dst belum dibuat) ---
     console.log(`Cinematics: Scene ${sceneNumber} tidak ditemukan. Movie Selesai.`);
@@ -276,6 +332,28 @@ export function playCinematic(camera, sceneNumber, delta) {
             camera.position.lerpVectors(SCENE_6.startPos, SCENE_6.endPos, progress);
         } else {
             return true; // Tandanya Scene 6 Selesai
+        }
+    }
+
+    else if (sceneNumber === 7) {
+        if (progress < 1.0) {
+            progress += delta / SCENE_7.duration;
+            if (progress > 1.0) progress = 1.0;
+            // Gerak Posisi
+            camera.position.lerpVectors(SCENE_7.startPos, SCENE_7.endPos, progress);
+        } else {
+            return true; // Tandanya Scene 7 Selesai
+        }
+    }
+
+    else if (sceneNumber === 8) {
+        if (progress < 1.0) {
+            progress += delta / SCENE_8.duration;
+            if (progress > 1.0) progress = 1.0;
+            // Gerak Posisi
+            camera.position.lerpVectors(SCENE_8.startPos, SCENE_8.endPos, progress);
+        } else {
+            return true; // Tandanya Scene 8 Selesai
         }
     }
 

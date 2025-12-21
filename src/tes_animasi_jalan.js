@@ -10,10 +10,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GlitchPass } from 'three/examples/jsm/postprocessing/GlitchPass.js';
 
 // Import fungsi load dan update dari file baru
-import { loadSpringtrap, updateSpringtrap } from './Springtrap_walking.js'; // Sesuaikan path folder src Anda
-
-// Import Cinematics
-import { setupCinematic, playCinematic } from './Cinematics.js';
+import { loadSpringtrap, updateSpringtrap, setSpringtrapVisible, startSpringtrapSequence } from './Springtrap_walking.js';
+import { setupCinematic, playCinematic, triggerScene7, resetScene7Trigger } from './Cinematics.js';
 
 // --- VARIABEL GLOBAL ---
 const clock = new THREE.Clock(); // PENTING: Untuk menghitung waktu & fisika stabil
@@ -223,7 +221,7 @@ loader.load(
 
                 else if (name.includes('spawn')) {
                     distance = 20;
-                    // useShadow = true;
+                    useShadow = true;
                 }
                 
                 // Jika lampu biasa (bukan flicker/red), pastikan jaraknya tidak tembus
@@ -585,6 +583,16 @@ const onKeyDown = (e) => {
 
     // --- 2. LOGIKA SAAT FREE ROAM (Gameplay) ---
     if (gameState === 'freeroam') {
+        if (e.code === "KeyP") {
+            // Debug
+            const pos = camera.position;
+            const dir = new THREE.Vector3();
+            camera.getWorldDirection(dir);
+            const target = new THREE.Vector3().copy(pos).add(dir.multiplyScalar(10));
+            console.log(`pos: new THREE.Vector3(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)})`);
+            console.log(`lookAt: new THREE.Vector3(${target.x.toFixed(2)}, ${target.y.toFixed(2)}, ${target.z.toFixed(2)})`);
+            return;
+        }
         switch (e.code) {
             case 'KeyW': moveForward = true; break;
             case 'KeyA': moveLeft = true; break;
@@ -602,9 +610,9 @@ const onKeyDown = (e) => {
                 glitchPass.enabled = !glitchPass.enabled;
                 break;
 
-            case 'KeyP':
-                console.log(`POSISI: x:${camera.position.x.toFixed(2)}, y:${camera.position.y.toFixed(2)}, z:${camera.position.z.toFixed(2)}`);
-                break;
+            // case 'KeyP':
+            //     console.log(`POSISI: x:${camera.position.x.toFixed(2)}, y:${camera.position.y.toFixed(2)}, z:${camera.position.z.toFixed(2)}`);
+            //     break;
 
             // --- [BARU] GANTI LENSA (FOV) DENGAN TAB ---
             case 'Tab':
@@ -692,6 +700,7 @@ function animate() {
         // (PointerLockControls otomatis non-aktif jika tidak di-lock, jadi aman)
     }
     else if (gameState === 'freeroam') {
+        setSpringtrapVisible(true);
         // LOGIKA FISIKA & PERGERAKAN HANYA DISINI
         if (controls.isLocked === true) {
             velocity.x -= velocity.x * 10.0 * delta;
@@ -716,30 +725,36 @@ function animate() {
     }
 
     else if (gameState === 'cinematic') {
-        // 1. Jalankan Scene saat ini
+        // 1. Jalankan Scene
         const isFinished = playCinematic(camera, currentCinematicScene, delta);
+        
+        // 2. [LOGIKA VISIBILITY]
+        // Defaultnya sembunyikan Springtrap saat cinematic...
+        // KECUALI jika ini adalah Scene 7!
+        if (currentCinematicScene === 7) {
+            setSpringtrapVisible(true); // Wajib terlihat di Scene 7
+        } else {
+            setSpringtrapVisible(false); // Sembunyi di scene lain (Intro, CCTV, dll)
+        }
 
-        // 2. Jika Scene saat ini selesai...
+        // 3. [CEK TRIGGER SCENE 7]
+        if (triggerScene7) {
+            // Panggil fungsi Start di Springtrap.js
+            startSpringtrapSequence(); 
+            
+            // Matikan trigger agar tidak dipanggil berkali-kali setiap frame
+            resetScene7Trigger(); 
+        }
+
+        // 4. Logika Pindah Scene (Sama seperti sebelumnya)
         if (isFinished) {
             console.log(`Scene ${currentCinematicScene} Selesai.`);
-            
-            // --- LOGIKA AUTO INCREMENT ---
-            currentCinematicScene++; // Naikkan nomor scene (+1)
-            
-            // Coba setup scene berikutnya
+            currentCinematicScene++; 
             const nextSceneExists = setupCinematic(camera, currentCinematicScene);
-
-            // Jika scene berikutnya TIDAK ADA (return false), berarti film tamat
             if (!nextSceneExists) {
                 console.log("=== SEMUA CINEMATIC SELESAI ===");
-                
-                // OPSI A: Diam di tempat terakhir (Biarkan kosong)
-                
-                // OPSI B: Balik ke Menu Utama (Uncomment bawah ini)
+                // Opsional: Balik ke intro
                 // gameState = 'intro';
-                // if (introInstruction) introInstruction.style.display = 'block';
-                // camera.position.copy(INTRO_CAM_POS);
-                // camera.lookAt(INTRO_CAM_LOOK);
             }
         }
     }
