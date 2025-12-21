@@ -4,6 +4,44 @@ import * as THREE from 'three';
 let progress = 0; 
 let isSceneFinished = false; 
 
+// --- VARIABEL CCTV ---
+let cctvIndex = 0;
+let cctvAnimTimer = 0;   // Timer untuk animasi geleng-geleng (sine wave)
+let cctvCycleTimer = 0;  // Timer untuk ganti kamera (durasi 5 detik)
+let cctvBaseRotation = new THREE.Euler(); // Simpan rotasi asli agar tidak drifting
+export let cctvJustSwitched = false;
+
+// Fungsi untuk mereset flag tersebut setelah glitch selesai
+export function resetCCTVFlag() {
+    cctvJustSwitched = false;
+}
+
+// CCTV CAMERA CONFIGURATION
+// [BARU] Tambahkan properti 'duration' (detik) di setiap kamera
+const CCTV_CAMERAS = [
+    { label: "Arcade Hall",  pos: new THREE.Vector3(30.84, 6.95, -52.19), lookAt: new THREE.Vector3(38.96, 4.4, -57.44), fov: 20, axis: "y", speed: 0.2, range: 0.3, duration: 2.0 },
+
+    { label: "Main Hallway", pos: new THREE.Vector3(33.49, 6.99, -4.79), lookAt: new THREE.Vector3(30.17, 5.87, -14.2), fov: 14, axis: "y", speed: 0.5, range: 0.3, duration: 1.9 },
+    
+    { label: "Service Room", pos: new THREE.Vector3(9.42, 6.22, -51.89), lookAt: new THREE.Vector3(19.04, 5.06, -58.35), fov: 24, axis: "x", speed: 0.3, range: 0.15, duration: 2.8 },
+];
+
+// --- HELPER INTERNAL: Setup 1 Kamera CCTV ---
+// Fungsi ini dipanggil setiap kali kamera berganti (misal dari CAM 1 ke CAM 2)
+function setupIndividualCCTV(camera, index) {
+    const data = CCTV_CAMERAS[index];
+    console.log(`CCTV [${index + 1}/${CCTV_CAMERAS.length}]: ${data.label} (Durasi: ${data.duration}s)`);
+    
+    camera.position.copy(data.pos);
+    camera.lookAt(data.lookAt);
+    camera.rotation.z = 0; 
+    cctvBaseRotation.copy(camera.rotation);
+    if (camera.setFocalLength) camera.setFocalLength(data.fov);
+
+    cctvAnimTimer = 0;
+    cctvCycleTimer = 0;
+}
+
 // --- KONFIGURASI SCENE 1 (STAR SLIDE) ---
 const SCENE_1 = {
     startPos: new THREE.Vector3(8.43, 5.87, -25.62), 
@@ -35,18 +73,34 @@ const SCENE_3 = {
     lookAt:   new THREE.Vector3(44.38, 3.36, -5.46),
     duration: 6.3,
     tilt: 0,
-    focalLength: 12
+    focalLength: 8
 }
 
-const SCENE_ = {
+const SCENE_5 = {
     // x:33.33, y:6.75, z:-20.96
-    startPos: new THREE.Vector3(33.33, 6.75, -20.96),
-    endPos:   new THREE.Vector3(33.33, 3.75, -20.96),
-    // x:31.22, y:4.45, z:-27.49
-    lookAt:   new THREE.Vector3(31.22, 4.45, -27.49),
-    duration: 6.3,
+    // startPos: new THREE.Vector3(33.33, 6.75, -20.96),
+    // endPos:   new THREE.Vector3(33.33, 3.75, -20.96),
+    // // x:31.22, y:4.45, z:-27.49
+    // lookAt:   new THREE.Vector3(31.22, 4.45, -27.49),
+
+    // x:26.71, y:6.53, z:-20.03
+    startPos: new THREE.Vector3(26.71, 6.53, -20.03),
+    endPos:   new THREE.Vector3(26.71, 4.53, -20.03),
+    // x:28.99, y:4.33, z:-25.91
+    lookAt:   new THREE.Vector3(29.99, 6.53, -29.03),
+    duration: 3.05,
     tilt: 0.0,
-    focalLength: 12
+    focalLength: 35
+}
+
+const SCENE_6 = {
+    // x:-17.95, y:6.01, z:-28.76
+    startPos: new THREE.Vector3(-17.95, 6.01, -28.76),
+    endPos:   new THREE.Vector3(-17.95, 3.56, -28.76),
+    lookAt:   new THREE.Vector3(-40.0, 6.01, 14.0),
+    duration: 5.7,
+    tilt: 0.0,
+    focalLength: 24
 }
 
 // --- FUNGSI SETUP ---
@@ -76,16 +130,11 @@ export function setupCinematic(camera, sceneNumber) {
         return true; // Berhasil
     }
 
-else if (sceneNumber === 3) {
+    else if (sceneNumber === 3) {
         console.log("Cinematics: Setup Scene 3 (Manual Rotation)");
 
         // 1. Set Posisi Awal
         camera.position.copy(SCENE_3.startPos);
-
-        // 2. [PERBAIKAN ALT] JANGAN PAKAI lookAt.
-        // camera.lookAt(SCENE_3.lookAt); <-- Hapus atau komentar baris ini
-
-        // Set rotasi manual agar menghadap ke belakang.
         // (x=0, y=180 derajat, z=0)
         camera.rotation.set(0, Math.PI, 0);
 
@@ -93,6 +142,34 @@ else if (sceneNumber === 3) {
         if (camera.setFocalLength) camera.setFocalLength(SCENE_3.focalLength);
         return true;
     }
+
+    // --- SCENE 4: CCTV SEQUENCE ---
+    else if (sceneNumber === 4) {
+        console.log("Cinematics: Setup Scene 4 (CCTV Sequence)");
+        cctvIndex = 0; 
+        setupIndividualCCTV(camera, cctvIndex);
+        // Kita tidak perlu menyalakan flag di awal setup, karena main file biasanya sudah melakukan glitch saat transisi antar scene besar.
+        return true;
+    }
+
+    // --- SCENE 5 ---
+    else if (sceneNumber === 5) {
+        camera.position.copy(SCENE_5.startPos);
+        camera.lookAt(SCENE_5.lookAt);
+        camera.rotation.z = SCENE_5.tilt;
+        if (camera.setFocalLength) camera.setFocalLength(SCENE_5.focalLength);
+        return true;
+    }
+
+    // --- SCENE 6 ---
+    else if (sceneNumber === 6) {
+        camera.position.copy(SCENE_6.startPos);
+        camera.lookAt(SCENE_6.lookAt);
+        camera.rotation.z = Math.PI;
+        if (camera.setFocalLength) camera.setFocalLength(SCENE_6.focalLength);
+        return true;
+    }
+
 
     // --- JIKA SCENE TIDAK DITEMUKAN (Nomor 3, 4, dst belum dibuat) ---
     console.log(`Cinematics: Scene ${sceneNumber} tidak ditemukan. Movie Selesai.`);
@@ -146,5 +223,61 @@ export function playCinematic(camera, sceneNumber, delta) {
             return true; // Tandanya Scene 1 Selesai
         }
     }
+
+    // --- LOGIKA SCENE 4: CCTV (UPDATED) ---
+    else if (sceneNumber === 4) {
+        const camData = CCTV_CAMERAS[cctvIndex];
+        
+        // 1. Animasi Geleng-Geleng
+        cctvAnimTimer += delta;
+        const moveValue = Math.sin(cctvAnimTimer * camData.speed) * camData.range;
+        camera.rotation.copy(cctvBaseRotation);
+        if (camData.axis === 'x') camera.rotation.x += moveValue;
+        else camera.rotation.y += moveValue;
+
+        // 2. Logika Auto Switch (Menggunakan Durasi Kustom)
+        cctvCycleTimer += delta;
+        
+        // [BARU] Cek terhadap durasi spesifik kamera tersebut (camData.duration)
+        if (cctvCycleTimer > camData.duration) {
+            const nextIndex = cctvIndex + 1;
+
+            if (nextIndex < CCTV_CAMERAS.length) {
+                // Pindah ke kamera berikutnya
+                cctvIndex = nextIndex;
+                setupIndividualCCTV(camera, cctvIndex);
+                
+                // [BARU] Angkat bendera sinyal: "Saya baru saja pindah!"
+                cctvJustSwitched = true; 
+
+            } else {
+                // Sequence Selesai
+                return true; 
+            }
+        }
+    }
+
+    else if (sceneNumber === 5) {
+        if (progress < 1.0) {
+            progress += delta / SCENE_5.duration;
+            if (progress > 1.0) progress = 1.0;
+            // Gerak Posisi
+            camera.position.lerpVectors(SCENE_5.startPos, SCENE_5.endPos, progress);
+        } else {
+            return true; // Tandanya Scene 5 Selesai
+        }
+    }
+
+    else if (sceneNumber === 6) {
+        if (progress < 1.0) {
+            progress += delta / SCENE_6.duration;
+            if (progress > 1.0) progress = 1.0;
+            // Gerak Posisi
+            camera.position.lerpVectors(SCENE_6.startPos, SCENE_6.endPos, progress);
+        } else {
+            return true; // Tandanya Scene 6 Selesai
+        }
+    }
+
     return false; // Scene masih berjalan
 }
