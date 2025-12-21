@@ -5,6 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 let container = null;
 let mixer = null;
 let isMoving = false;
+let bodyMesh = null; // Referensi ke Object_8 asli
 
 // Konfigurasi Springtrap
 const CONFIG = {
@@ -16,6 +17,10 @@ const CONFIG = {
   animSpeed: 0.2,
   stopDistance: 0.1,
 };
+
+// --- GETTERS ---
+export function getWalkingModel() { return container; }
+export function getBodyMesh() { return bodyMesh; } 
 
 // --- [BARU] FUNGSI GETTER POSISI ---
 // Agar Cinematics.js bisa tahu posisi Springtrap secara realtime
@@ -37,14 +42,39 @@ export function loadSpringtrap(scene) {
 
       model.position.set(0, 0, 0);
       model.rotation.set(0, Math.PI, 0);
-      scene.add(container);
-
+      
+      // -----------------------------------------------------------
+      // [LOGIKA BARU] SIAPKAN OBJECT_8 SEBAGAI COLLISION
+      // -----------------------------------------------------------
       model.traverse((child) => {
         if (child.isMesh) {
-          child.castShadow = true;
-          child.receiveShadow = true;
+            child.castShadow = true;
+            child.receiveShadow = true;
+            
+            // Simpan material asli dulu (Penting untuk toggle debug)
+            if(child.material) {
+                child.userData.originalMaterial = child.material.clone();
+            }
+
+            // Cek apakah ini BODY UTAMA (Object_8)
+            if (child.name === "Object_8") {
+                bodyMesh = child; // Simpan referensi
+                
+                // Siapkan Material Debug (Wireframe Merah) mirip Map
+                child.userData.debugMaterial = new THREE.MeshBasicMaterial({ 
+                    color: 0xff0000, 
+                    wireframe: true,
+                    transparent: true,
+                    opacity: 0.5
+                });
+                
+                console.log("Springtrap Walking: Object_8 Found & Prepared for Collision.");
+            }
         }
       });
+      // -----------------------------------------------------------
+
+      scene.add(container);
 
       if (gltf.animations && gltf.animations.length > 0) {
         mixer = new THREE.AnimationMixer(model);
