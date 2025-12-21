@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FNAF 3 Trailer Title Card</title>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet" />
+    <style>
+      /* --- RESET & LAYOUT --- */
+      body,
+      html {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background-color: #000;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        overflow: hidden;
+      }
+
+      .terminal-container {
+        text-align: center;
+        font-family: "VT323", monospace;
+        text-transform: uppercase;
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.5rem; /* Jarak antar baris */
+      }
+
+      /* --- TYPOGRAPHY --- */
+      .text-line {
+        font-size: 2rem;
+        white-space: pre-wrap;
+        min-height: 2.4rem;
+        display: block;
+        opacity: 1;
+      }
+
+      /* Judul Utama lebih besar */
+      #title-line {
+        font-size: 4rem;
+        font-weight: bold;
+        letter-spacing: 3px;
+        margin-top: 1.5rem; /* Jarak ekstra dari kalimat intro */
+      }
+
+      /* --- COLORS --- */
+      .neon-green {
+        color: #39ff14;
+        text-shadow: 0 0 5px #39ff14, 0 0 10px #39ff14;
+      }
+
+      .neon-red {
+        color: #ff073a;
+        text-shadow: 0 0 10px #ff073a, 0 0 20px #ff073a, 0 0 30px #ff073a;
+      }
+
+      /* --- ANIMATIONS --- */
+      /* Kursor Berkedip */
+      .typing::after {
+        content: "█";
+        display: inline-block;
+        margin-left: 2px;
+        animation: blink 0.8s infinite;
+      }
+
+      @keyframes blink {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0;
+        }
+      }
+
+      /* Scanlines (Garis TV) */
+      .scanlines {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.2) 50%);
+        background-size: 100% 4px;
+        z-index: 10;
+        pointer-events: none;
+        opacity: 0.6;
+      }
+
+      /* Glitch Effect */
+      .glitch-effect {
+        animation: glitch-anim 0.2s linear infinite;
+      }
+
+      @keyframes glitch-anim {
+        0% {
+          transform: translate(2px, 0) skew(0deg);
+        }
+        20% {
+          transform: translate(-2px, 0) skew(2deg);
+        }
+        40% {
+          transform: translate(0, 2px) skew(0deg);
+        }
+        60% {
+          transform: translate(0, -2px) skew(0deg);
+        }
+        80% {
+          transform: translate(-2px, 0) skew(-2deg);
+        }
+        100% {
+          transform: translate(2px, 0) skew(0deg);
+        }
+      }
+
+      .hidden {
+        display: none; /* Sembunyikan total sebelum muncul */
+      }
+    </style>
+  </head>
+  <body>
+    <div class="scanlines"></div>
+
+    <div class="terminal-container">
+      <div id="line-1" class="text-line neon-green"></div>
+
+      <div id="line-2" class="text-line neon-green hidden"></div>
+
+      <div id="title-line" class="text-line neon-green hidden"></div>
+    </div>
+
+    <script>
+      // --- KONFIGURASI TEKS ---
+      const text1 = "The past cannot be buried.";
+      const text2 = "Some horrors don't die.";
+      const titleText = "Five Nights at Freddy's 3";
+
+      const typeSpeed = 80; // Kecepatan ketik (ms)
+
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+      // Fungsi Mengetik
+      async function typeWriter(text, elementId) {
+        const element = document.getElementById(elementId);
+        element.classList.remove("hidden"); // Munculkan elemen
+        element.classList.add("typing"); // Tambah kursor
+
+        for (let i = 0; i < text.length; i++) {
+          element.textContent += text.charAt(i);
+          // Randomize speed sedikit biar kerasa 'human/broken machine'
+          await wait(typeSpeed + Math.random() * 50);
+        }
+
+        element.classList.remove("typing"); // Hapus kursor
+      }
+
+      // Fungsi Berubah Merah
+      async function turnRed() {
+        const container = document.querySelector(".terminal-container");
+        const elements = document.querySelectorAll(".text-line");
+
+        // Start Glitch
+        container.classList.add("glitch-effect");
+
+        // Flicker warna Hijau/Merah
+        let flickerCount = 0;
+        const flickerInterval = setInterval(() => {
+          elements.forEach((el) => {
+            el.classList.toggle("neon-green");
+            el.classList.toggle("neon-red");
+          });
+          flickerCount++;
+          if (flickerCount > 6) clearInterval(flickerInterval);
+        }, 80);
+
+        await wait(500); // Durasi Glitch
+
+        // Finalisasi Merah
+        clearInterval(flickerInterval);
+        container.classList.remove("glitch-effect");
+        elements.forEach((el) => {
+          el.classList.remove("neon-green");
+          el.classList.add("neon-red");
+        });
+      }
+
+      // --- URUTAN UTAMA ---
+      async function runSequence() {
+        await wait(1000);
+
+        // 1. Kalimat Pertama
+        await typeWriter(text1, "line-1");
+
+        await wait(1000); // Jeda antar kalimat
+
+        // 2. Kalimat Kedua
+        await typeWriter(text2, "line-2");
+
+        await wait(1500); // Jeda sebelum judul
+
+        // 3. Judul Utama
+        await typeWriter(titleText, "title-line");
+
+        await wait(2000); // Jeda dramatis...
+
+        // 4. JUMPSCARE WARNA (Glitch ke Merah)
+        await turnRed();
+      }
+
+      window.onload = runSequence;
+    </script>
+  </body>
+</html>
