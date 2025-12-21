@@ -45,8 +45,14 @@ const SCENE_1 = {
   endPos: new THREE.Vector3(8.97, 5.87, -25.55),
   lookAt: new THREE.Vector3(-10.42, 3.03, -23.69),
   duration: 5.7,
-  tilt: 2.4,
-  focalLength: 12,
+  
+  startTilt: 2.2, 
+  endTilt: 2.3,   
+  
+  // [UBAH BAGIAN INI UNTUK DOLLY ZOOM]
+  startFocal: 12, // Awal: Wide (Lebar)
+  endFocal: 18,   // Akhir: Zoomed In (Lebih dekat/Tele)
+  // Semakin besar angka endFocal, semakin kuat efek zoom-nya
 };
 
 const SCENE_2 = {
@@ -77,13 +83,23 @@ const SCENE_5 = {
   focalLength: 35,
 };
 
+let scene6Curve = null;
 const SCENE_6 = {
-  startPos: new THREE.Vector3(-17.95, 6.01, -28.76),
-  endPos: new THREE.Vector3(-17.95, 3.56, -28.76),
-  lookAt: new THREE.Vector3(-40.0, 6.01, 14.0),
-  duration: 5.7,
-  tilt: 0.0,
-  focalLength: 24,
+    // POSISI KAMERA
+    startPos: new THREE.Vector3(-8.69, 0.91, -38.40),
+    endPos:   new THREE.Vector3(-6.62, 0.91, -35.86),
+    
+    // TITIK KONTROL (Titik ini tidak akan dilewati, tapi membuat jalur melengkung)
+    // Saya taruh agak ke kiri (-9.5) supaya jalurnya melengkung keluar
+    controlPoint: new THREE.Vector3(-9.5, 0.91, -36.5), 
+
+    // ARAH PANDANG (DINAMIS)
+    // Kita pakai Start & End LookAt agar kamera melakukan panning (Yaw) halus
+    startLook: new THREE.Vector3(1.02, 1.52, -40.71),
+    endLook:   new THREE.Vector3(2.47, 1.68, -39.96),
+
+    duration: 8.0, // Durasi agak lama biar smooth
+    focalLength: 24
 };
 
 export let triggerScene7 = false;
@@ -93,12 +109,12 @@ export function resetScene7Trigger() {
 }
 
 const SCENE_7 = {
-  startPos: new THREE.Vector3(-7.17, 1.41, -23.83),
-  endPos: new THREE.Vector3(-7.17, 1.41, -23.83),
-  lookAt: new THREE.Vector3(-7.55, 1.63, -13.84),
+startPos: new THREE.Vector3(-4.66, 0.46, -23.02), 
+endPos: new THREE.Vector3(-7.17, 0.46, -23.83),
+lookAt:   new THREE.Vector3(-8.15, 3.14, -14.29),
   duration: 7.0,
   tilt: Math.PI,
-  focalLength: 12,
+  focalLength: 24,
 };
 
 const SCENE_8 = {
@@ -128,12 +144,18 @@ const SCENE_9 = {
 
 // --- SCENE 10 (Dulu Scene 9/8 Star Backward) ---
 const SCENE_10 = {
-  startPos: new THREE.Vector3(5.5, 4.0, -4.0),
-  endPos: new THREE.Vector3(5.5, 4.0, 5.0),
-  lookAt: new THREE.Vector3(5.5, 4.0, -10.0),
+  // Posisi bergerak MAJU (Dari Z=5.0 ke Z=-4.0)
+  startPos:   new THREE.Vector3(5.5, 4.0, 5.0),
+  endPos:     new THREE.Vector3(5.5, 4.5, -4.0),
+  lookAt:     new THREE.Vector3(6, 5.25, -14.5),
   duration: 14.0,
-  tilt: 0.2,
-  focalLength: 24,
+  
+  startTilt: 0.0, 
+  endTilt: 0.2,   
+  
+  // [DOLLY ZOOM SETUP: Move Forward + Zoom Out]
+  startFocal: 35, // Awal: Zoomed In (Telephoto/Dekat)
+  endFocal: 24,   // Akhir: Wide Angle (Lebar/Jauh)
 };
 
 // --- FUNGSI SETUP ---
@@ -142,11 +164,14 @@ export function setupCinematic(camera, sceneNumber) {
   isSceneFinished = false;
 
   if (sceneNumber === 1) {
-    console.log("Cinematics: Setup Scene 1 (Star Slide)");
+    console.log("Cinematics: Setup Scene 1 (Star Slide + Dolly Zoom)");
     camera.position.copy(SCENE_1.startPos);
     camera.lookAt(SCENE_1.lookAt);
-    camera.rotation.z = SCENE_1.tilt;
-    if (camera.setFocalLength) camera.setFocalLength(SCENE_1.focalLength);
+    camera.rotation.z = SCENE_1.startTilt;
+    
+    // UBAH BARIS INI: Gunakan startFocal
+    if (camera.setFocalLength) camera.setFocalLength(SCENE_1.startFocal);
+    
     return true;
   } else if (sceneNumber === 2) {
     console.log("Cinematics: Setup Scene 2 (Hallway Walk)");
@@ -173,12 +198,23 @@ export function setupCinematic(camera, sceneNumber) {
     if (camera.setFocalLength) camera.setFocalLength(SCENE_5.focalLength);
     return true;
   } else if (sceneNumber === 6) {
-    camera.position.copy(SCENE_6.startPos);
-    camera.lookAt(SCENE_6.lookAt);
-    camera.rotation.z = Math.PI;
-    if (camera.setFocalLength) camera.setFocalLength(SCENE_6.focalLength);
-    return true;
-  } else if (sceneNumber === 7) {
+        console.log("Cinematics: Setup Scene 6 (Curved Path)");
+        // 1. Buat Jalur Melengkung (Bezier)
+        // Menggunakan Start, Control Point, dan End
+        scene6Curve = new THREE.QuadraticBezierCurve3(
+            SCENE_6.startPos,
+            SCENE_6.controlPoint,
+            SCENE_6.endPos
+        );
+        // 2. Set Posisi Awal
+        camera.position.copy(SCENE_6.startPos);
+        // 3. Set Pandangan Awal
+        camera.lookAt(SCENE_6.startLook);
+        // Reset rotasi Z (biar tidak miring/terbalik)
+        camera.rotation.z = 0; 
+        if (camera.setFocalLength) camera.setFocalLength(SCENE_6.focalLength);
+        return true;
+    } else if (sceneNumber === 7) {
     console.log("Cinematics: Setup Scene 7 (Springtrap Walk Start)");
     camera.position.copy(SCENE_7.startPos);
     camera.lookAt(SCENE_7.lookAt);
@@ -204,14 +240,16 @@ export function setupCinematic(camera, sceneNumber) {
     camera.rotation.z = 0;
     return true;
   }
-  // --- SETUP SCENE 10 ---
+    // --- SETUP SCENE 10 ---
   else if (sceneNumber === 10) {
-    console.log("Cinematics: Setup Scene 10 (Star Backward)");
-    camera.position.copy(SCENE_10.startPos);
-    camera.lookAt(SCENE_10.lookAt);
-    camera.rotation.z = SCENE_10.tilt;
-    if (camera.setFocalLength) camera.setFocalLength(SCENE_10.focalLength);
-    return true;
+      console.log("Cinematics: Setup Scene 10 (Forward Dolly Zoom)");
+      camera.position.copy(SCENE_10.startPos);
+      camera.lookAt(SCENE_10.lookAt);
+      camera.rotation.z = SCENE_10.startTilt; 
+      
+      if (camera.setFocalLength) camera.setFocalLength(SCENE_10.startFocal);
+      
+      return true;
   }
 
   console.log(`Cinematics: Scene ${sceneNumber} tidak ditemukan. Movie Selesai.`);
@@ -221,12 +259,26 @@ export function setupCinematic(camera, sceneNumber) {
 // --- FUNGSI PLAY (LOOP) ---
 export function playCinematic(camera, sceneNumber, delta) {
   if (sceneNumber === 1) {
-    if (progress < 1.0) {
-      progress += delta / SCENE_1.duration;
-      if (progress > 1.0) progress = 1.0;
-      camera.position.lerpVectors(SCENE_1.startPos, SCENE_1.endPos, progress);
-    } else return true;
-  } else if (sceneNumber === 2) {
+        if (progress < 1.0) {
+            progress += delta / SCENE_1.duration;
+            if (progress > 1.0) progress = 1.0;
+            
+            // 1. Gerakan Posisi (Mundur)
+            camera.position.lerpVectors(SCENE_1.startPos, SCENE_1.endPos, progress);
+            
+            // 2. Rotasi Miring (Tilt)
+            const currentTilt = THREE.MathUtils.lerp(SCENE_1.startTilt, SCENE_1.endTilt, progress);
+            camera.rotation.z = currentTilt;
+
+            // 3. [BARU] DOLLY ZOOM (Perubahan Focal Length)
+            // Mengubah lensa dari 12mm ke 35mm secara halus
+            const currentFocal = THREE.MathUtils.lerp(SCENE_1.startFocal, SCENE_1.endFocal, progress);
+            if (camera.setFocalLength) camera.setFocalLength(currentFocal);
+
+        } else {
+            return true; // Selesai
+        }
+    } else if (sceneNumber === 2) {
     if (progress < 1.0) {
       progress += delta / SCENE_2.duration;
       if (progress > 1.0) progress = 1.0;
@@ -264,12 +316,26 @@ export function playCinematic(camera, sceneNumber, delta) {
       camera.position.lerpVectors(SCENE_5.startPos, SCENE_5.endPos, progress);
     } else return true;
   } else if (sceneNumber === 6) {
-    if (progress < 1.0) {
-      progress += delta / SCENE_6.duration;
-      if (progress > 1.0) progress = 1.0;
-      camera.position.lerpVectors(SCENE_6.startPos, SCENE_6.endPos, progress);
-    } else return true;
-  } else if (sceneNumber === 7) {
+        if (progress < 1.0) {
+            progress += delta / SCENE_6.duration;
+            if (progress > 1.0) progress = 1.0;
+
+            // 1. GERAKAN MELENGKUNG (POSISI)
+            // Ambil titik koordinat di kurva berdasarkan progress (0.0 - 1.0)
+            if (scene6Curve) {
+                const pointOnCurve = scene6Curve.getPoint(progress);
+                camera.position.copy(pointOnCurve);
+            }
+
+            // 2. GERAKAN MEMUTAR/YAW (LOOKAT)
+            // Interpolasi dari StartLook ke EndLook agar kepala menoleh halus
+            const currentLook = new THREE.Vector3().lerpVectors(SCENE_6.startLook, SCENE_6.endLook, progress);
+            camera.lookAt(currentLook);
+
+        } else {
+            return true; // Scene Selesai
+        }
+    } else if (sceneNumber === 7) {
     if (progress < 1.0) {
       progress += delta / SCENE_7.duration;
       if (progress > 1.0) progress = 1.0;
@@ -324,14 +390,24 @@ export function playCinematic(camera, sceneNumber, delta) {
     } else return true;
   }
 
-  // --- SCENE 10 (Dulu 9) ---
-  else if (sceneNumber === 10) {
-    if (progress < 1.0) {
-      progress += delta / SCENE_10.duration;
-      if (progress > 1.0) progress = 1.0;
-      camera.position.lerpVectors(SCENE_10.startPos, SCENE_10.endPos, progress);
-    } else return true;
-  }
+    // --- SCENE 10 (Dulu 9) ---
+else if (sceneNumber === 10) {
+        if (progress < 1.0) {
+            progress += delta / SCENE_10.duration;
+            if (progress > 1.0) progress = 1.0;
+
+            camera.position.lerpVectors(SCENE_10.startPos, SCENE_10.endPos, progress);
+            
+            const currentTilt = THREE.MathUtils.lerp(SCENE_10.startTilt, SCENE_10.endTilt, progress);
+            camera.rotation.z = currentTilt;
+
+            const currentFocal = THREE.MathUtils.lerp(SCENE_10.startFocal, SCENE_10.endFocal, progress);
+            if (camera.setFocalLength) camera.setFocalLength(currentFocal);
+
+        } else {
+            return true; 
+        }
+    }
 
   return false;
 }

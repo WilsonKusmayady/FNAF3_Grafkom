@@ -17,6 +17,8 @@ let springtrapMixer;
 let springtrapModel = null;
 const rotatingStars = [];
 
+const flickeringScreens = []; // Array untuk menyimpan layar yang akan berkedip
+
 let gameState = "intro";
 let currentCinematicScene = 0;
 const introInstruction = document.getElementById("intro-instruction");
@@ -251,6 +253,25 @@ loader.load(
             screenLight.shadow.mapSize.height = 512;
           }
           child.add(screenLight);
+          // [BARU] 3. Masukkan ke Array Flickering (KHUSUS SCREEN 1)
+          // Kita hanya bikin Screen 1 yang flicker smooth (karena screen 2 settingannya udah mati suri)
+          if (name.includes("arcade_screen_1")) {
+              flickeringScreens.push({
+                  light: screenLight,           // Lampunya
+                  material: child.material,     // Material layarnya (biar ikut redup)
+                  baseLightInt: intensity,      // Kekuatan awal lampu (12)
+                  baseEmissiveInt: emissiveInt, // Kekuatan awal glow (5.0)
+                  speed: Math.random() * 5 + 2, // Kecepatan flicker beda-beda tiap mesin
+                  offset: Math.random() * 100,   // Waktu mulai beda-beda biar gak barengan
+                  // [BARU] LOGIKA TIMER
+                  timer: 0, 
+                  // Tentukan kapan dia akan kedip pertama kali (antara 2 sampai 5 detik dari sekarang)
+                  nextFlickerTime: (Math.random() * 3) + 2, 
+                  // Durasi kedipnya (0.1 sampai 0.3 detik saja, cepat)
+                  glitchDuration: (Math.random() * 0.2) + 0.1,
+                  isGlitching: false
+              });
+          }
         } else {
           if (child.material) {
             child.material.roughness = 1;
@@ -474,10 +495,59 @@ function animate() {
   requestAnimationFrame(animate);
 
   const delta = clock.getDelta();
+  const time = clock.getElapsedTime(); // Butuh waktu total untuk gelombang sinus
   renderDelta += delta;
 
   if (springtrapMixer) springtrapMixer.update(delta);
   updateSpringtrap(delta);
+
+// [BARU] Update Flickering Arcade Screens (Logika Jeda Detik)
+  if (flickeringScreens.length > 0) {
+    flickeringScreens.forEach((screen) => {
+        // Tambahkan waktu berjalan ke timer layar ini
+        screen.timer += delta;
+
+        let currentFactor = 1.0; // Default: Nyala Normal
+
+        // Cek apakah sudah waktunya untuk flickering?
+        if (screen.timer >= screen.nextFlickerTime) {
+            
+            // Masuk Mode Glitch
+            screen.isGlitching = true;
+
+            // Selama glitch, acak cahayanya secara ekstrim (Mati-Hidup-Redup)
+            // Math.random() < 0.5 artinya 50% kemungkinan mati total
+            if (Math.random() < 0.3) {
+                currentFactor = 0.1; // Hampir mati
+            } else if (Math.random() < 0.6) {
+                currentFactor = 0.5; // Redup setengah
+            } else {
+                currentFactor = 1.2; // Lonjakan arus (lebih terang dikit)
+            }
+
+            // Cek apakah durasi glitch sudah habis?
+            // Jika Timer sudah melewati (Waktu Mulai + Durasi Glitch)
+            if (screen.timer >= screen.nextFlickerTime + screen.glitchDuration) {
+                // RESET KEMBALI KE MODE TENANG
+                screen.isGlitching = false;
+                screen.timer = 0; // Reset hitungan detik
+                
+                // Tentukan jadwal flickering berikutnya (Random antara 3 sampai 7 detik lagi)
+                // Ubah angka 3 dan 7 ini sesuai keinginan Anda
+                screen.nextFlickerTime = (Math.random() * 4) + 3; 
+            }
+
+        } else {
+            // MODE TENANG (STABIL)
+            // Kita beri sedikit getaran sangat halus biar gak kaku kayak gambar tempel (0.95 - 1.0)
+            currentFactor = 0.95 + (Math.random() * 0.05);
+        }
+
+        // Terapkan ke Lampu & Material
+        screen.light.intensity = screen.baseLightInt * currentFactor;
+        screen.material.emissiveIntensity = screen.baseEmissiveInt * currentFactor;
+    });
+  }
 
   if (rotatingStars.length > 0) {
     rotatingStars.forEach((star) => {
@@ -642,13 +712,13 @@ async function startTitleCardSequence() {
 
   // 2. Animasi Teks
   await typeWriter(text1, "line-1");
-  await wait(1000);
+  await wait(500);
 
   await typeWriter(text2, "line-2");
-  await wait(1500);
+  await wait(1000);
 
   await typeWriter(titleText, "title-line");
-  await wait(2000); // Biarkan penonton membaca judul
+  await wait(1500); // Biarkan penonton membaca judul
 
   // 3. Glitch Merah (Jumpscare Visual)
   await turnRed();
