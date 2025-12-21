@@ -61,13 +61,11 @@ export class CollisionSystem {
 
     // --- 2. CEK LANTAI (VERTIKAL BAWAH) ---
     getGroundHeight(originPoint) {
-        // PERBAIKAN: Karena player tinggi (2.8), pinggangnya ada di sekitar 1.5 ke bawah.
-        // Kita tembak dari Y - 1.5
         const startPoint = new THREE.Vector3(originPoint.x, originPoint.y - 1.5, originPoint.z);
         
         this.downRaycaster.set(startPoint, new THREE.Vector3(0, -1, 0));
 
-        // PERBAIKAN: Perpanjang jarak deteksi ke bawah
+        // Perpanjang jarak deteksi ke bawah
         // Agar kalau lari menuruni tangga, kaki tetap "mencapai" lantai
         this.downRaycaster.far = 3.5; 
 

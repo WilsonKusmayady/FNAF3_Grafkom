@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { getSpringtrapPosition } from "./Springtrap_walking.js";
 
-// --- VARIABEL GLOBAL PROGRESS ---
+// --- Global Progress ---
 let progress = 0;
 let isSceneFinished = false;
 
-// --- VARIABEL CCTV ---
+// --- CCTV Vars ---
 let cctvIndex = 0;
 let cctvAnimTimer = 0;
 let cctvCycleTimer = 0;
@@ -16,14 +16,14 @@ export function resetCCTVFlag() {
   cctvJustSwitched = false;
 }
 
-// CCTV CAMERA CONFIGURATION
+// CCTV Config
 const CCTV_CAMERAS = [
   { label: "Arcade Hall", pos: new THREE.Vector3(30.84, 6.95, -52.19), lookAt: new THREE.Vector3(38.96, 4.4, -57.44), fov: 20, axis: "y", speed: 0.2, range: 0.3, duration: 2.0 },
   { label: "Main Hallway", pos: new THREE.Vector3(33.49, 6.99, -4.79), lookAt: new THREE.Vector3(30.17, 5.87, -14.2), fov: 14, axis: "y", speed: 0.5, range: 0.3, duration: 1.9 },
   { label: "Service Room", pos: new THREE.Vector3(9.42, 6.22, -51.89), lookAt: new THREE.Vector3(19.04, 5.06, -58.35), fov: 24, axis: "x", speed: 0.3, range: 0.15, duration: 2.8 },
 ];
 
-// --- HELPER INTERNAL ---
+// --- Internal Helpers ---
 function setupIndividualCCTV(camera, index) {
   const data = CCTV_CAMERAS[index];
   console.log(`CCTV [${index + 1}/${CCTV_CAMERAS.length}]: ${data.label} (Durasi: ${data.duration}s)`);
@@ -38,7 +38,7 @@ function setupIndividualCCTV(camera, index) {
   cctvCycleTimer = 0;
 }
 
-// --- KONFIGURASI SCENE ---
+// --- Scene Config ---
 
 const SCENE_1 = {
   startPos: new THREE.Vector3(8.43, 5.87, -25.62),
@@ -49,10 +49,9 @@ const SCENE_1 = {
   startTilt: 2.2, 
   endTilt: 2.3,   
   
-  // [UBAH BAGIAN INI UNTUK DOLLY ZOOM]
-  startFocal: 12, // Awal: Wide (Lebar)
-  endFocal: 18,   // Akhir: Zoomed In (Lebih dekat/Tele)
-  // Semakin besar angka endFocal, semakin kuat efek zoom-nya
+  // Dolly Zoom Setup
+  startFocal: 12,
+  endFocal: 18,
 };
 
 const SCENE_2 = {
@@ -85,20 +84,18 @@ const SCENE_5 = {
 
 let scene6Curve = null;
 const SCENE_6 = {
-    // POSISI KAMERA
+    // Cam Pos
     startPos: new THREE.Vector3(-8.69, 0.91, -38.40),
     endPos:   new THREE.Vector3(-6.62, 0.91, -35.86),
     
-    // TITIK KONTROL (Titik ini tidak akan dilewati, tapi membuat jalur melengkung)
-    // Saya taruh agak ke kiri (-9.5) supaya jalurnya melengkung keluar
+    // Control Point (Curve)
     controlPoint: new THREE.Vector3(-9.5, 0.91, -36.5), 
 
-    // ARAH PANDANG (DINAMIS)
-    // Kita pakai Start & End LookAt agar kamera melakukan panning (Yaw) halus
+    // Dynamic LookAt (Panning)
     startLook: new THREE.Vector3(1.02, 1.52, -40.71),
     endLook:   new THREE.Vector3(2.47, 1.68, -39.96),
 
-    duration: 8.0, // Durasi agak lama biar smooth
+    duration: 8.0, 
     focalLength: 24
 };
 
@@ -127,24 +124,24 @@ const SCENE_8 = {
 
 // --- [BARU] SCENE 9: POV SPRINGTRAP ANIMATED ---
 const SCENE_9 = {
-  // Posisi Kamera (Di dalam kepala Springtrap)
+  // Cam pos (Head)
   pos: new THREE.Vector3(5.93, 5.2, -6.02),
 
-  // Daftar titik lihat berurutan
+  // Look points
   lookPoints: [
-    new THREE.Vector3(9.43, 5.12, 3.35), // 1
-    new THREE.Vector3(9.88, 7.23, 2.94), // 2
-    new THREE.Vector3(2.35, 7.71, 2.97), // 3
-    new THREE.Vector3(1.66, 4.6, 3.0), // 4
-    new THREE.Vector3(5.11, 6.06, 3.91), // 5 (Akhir)
+    new THREE.Vector3(9.43, 5.12, 3.35),
+    new THREE.Vector3(9.88, 7.23, 2.94),
+    new THREE.Vector3(2.35, 7.71, 2.97),
+    new THREE.Vector3(1.66, 4.6, 3.0),
+    new THREE.Vector3(5.11, 6.06, 3.91),
   ],
-  duration: 10.0, // Agak lambat biar terasa berat
-  focalLength: 16, // Wide angle (Efek mata robot)
+  duration: 10.0, // Slow heavy feel
+  focalLength: 16, // Robot eye effect
 };
 
-// --- SCENE 10 (Dulu Scene 9/8 Star Backward) ---
+// --- SCENE 10 ---
 const SCENE_10 = {
-  // Posisi bergerak MAJU (Dari Z=5.0 ke Z=-4.0)
+  // Move Forward
   startPos:   new THREE.Vector3(5.5, 4.0, 5.0),
   endPos:     new THREE.Vector3(5.5, 4.5, -4.0),
   lookAt:     new THREE.Vector3(6, 5.25, -14.5),
@@ -153,12 +150,12 @@ const SCENE_10 = {
   startTilt: 0.0, 
   endTilt: 0.2,   
   
-  // [DOLLY ZOOM SETUP: Move Forward + Zoom Out]
-  startFocal: 35, // Awal: Zoomed In (Telephoto/Dekat)
-  endFocal: 24,   // Akhir: Wide Angle (Lebar/Jauh)
+  // Dolly Zoom: Fwd + Zoom Out
+  startFocal: 35,
+  endFocal: 24,
 };
 
-// --- FUNGSI SETUP ---
+// --- Setup Function ---
 export function setupCinematic(camera, sceneNumber) {
   progress = 0;
   isSceneFinished = false;
@@ -169,7 +166,6 @@ export function setupCinematic(camera, sceneNumber) {
     camera.lookAt(SCENE_1.lookAt);
     camera.rotation.z = SCENE_1.startTilt;
     
-    // UBAH BARIS INI: Gunakan startFocal
     if (camera.setFocalLength) camera.setFocalLength(SCENE_1.startFocal);
     
     return true;
@@ -199,7 +195,7 @@ export function setupCinematic(camera, sceneNumber) {
     return true;
   } else if (sceneNumber === 6) {
         console.log("Cinematics: Setup Scene 6 (Curved Path)");
-        // 1. Buat Jalur Melengkung (Bezier)
+        // 1. Jalur Melengkung (Bezier)
         // Menggunakan Start, Control Point, dan End
         scene6Curve = new THREE.QuadraticBezierCurve3(
             SCENE_6.startPos,
@@ -256,22 +252,21 @@ export function setupCinematic(camera, sceneNumber) {
   return false;
 }
 
-// --- FUNGSI PLAY (LOOP) ---
+// --- Play Loop ---
 export function playCinematic(camera, sceneNumber, delta) {
   if (sceneNumber === 1) {
         if (progress < 1.0) {
             progress += delta / SCENE_1.duration;
             if (progress > 1.0) progress = 1.0;
             
-            // 1. Gerakan Posisi (Mundur)
+            // 1. Move (Back)
             camera.position.lerpVectors(SCENE_1.startPos, SCENE_1.endPos, progress);
             
-            // 2. Rotasi Miring (Tilt)
+            // 2. Tilt
             const currentTilt = THREE.MathUtils.lerp(SCENE_1.startTilt, SCENE_1.endTilt, progress);
             camera.rotation.z = currentTilt;
 
-            // 3. [BARU] DOLLY ZOOM (Perubahan Focal Length)
-            // Mengubah lensa dari 12mm ke 35mm secara halus
+            // 3. Dolly Zoom
             const currentFocal = THREE.MathUtils.lerp(SCENE_1.startFocal, SCENE_1.endFocal, progress);
             if (camera.setFocalLength) camera.setFocalLength(currentFocal);
 
@@ -320,15 +315,15 @@ export function playCinematic(camera, sceneNumber, delta) {
             progress += delta / SCENE_6.duration;
             if (progress > 1.0) progress = 1.0;
 
-            // 1. GERAKAN MELENGKUNG (POSISI)
-            // Ambil titik koordinat di kurva berdasarkan progress (0.0 - 1.0)
+            // 1. Curve Move
+            // Curve point
             if (scene6Curve) {
                 const pointOnCurve = scene6Curve.getPoint(progress);
                 camera.position.copy(pointOnCurve);
             }
 
-            // 2. GERAKAN MEMUTAR/YAW (LOOKAT)
-            // Interpolasi dari StartLook ke EndLook agar kepala menoleh halus
+            // 2. Yaw (LookAt)
+            // Smooth head turn
             const currentLook = new THREE.Vector3().lerpVectors(SCENE_6.startLook, SCENE_6.endLook, progress);
             camera.lookAt(currentLook);
 
@@ -360,37 +355,36 @@ export function playCinematic(camera, sceneNumber, delta) {
     } else return true;
   }
 
-  // --- [BARU] LOGIKA SCENE 9: POV SEQUENCE ---
+  // --- Scene 9: POV ---
   else if (sceneNumber === 9) {
     if (progress < 1.0) {
       progress += delta / SCENE_9.duration;
       if (progress > 1.0) progress = 1.0;
 
-      // Kamera diam di posisi kepala
+      // Cam fix on head
       camera.position.copy(SCENE_9.pos);
 
-      // Logika Multi-Point Interpolation
+      // Multi-point lerp
       const points = SCENE_9.lookPoints;
-      const totalSegments = points.length - 1; // Ada 4 segmen antar 5 titik
+      const totalSegments = points.length - 1; // 4 segments
 
-      // Hitung kita sedang di segmen mana (0, 1, 2, atau 3)
-      // Math.min menjaga agar tidak out of bound saat progress = 1.0
+      // Calc segment index
       const segmentIndex = Math.min(Math.floor(progress * totalSegments), totalSegments - 1);
 
-      // Hitung progress lokal (0.0 - 1.0) di dalam segmen tersebut
+      // Local progress
       const segmentProgress = progress * totalSegments - segmentIndex;
 
-      // Ambil titik Awal dan Akhir untuk segmen ini
+      // Segment points
       const p1 = points[segmentIndex];
       const p2 = points[segmentIndex + 1];
 
-      // Lerp arah pandang
+      // Lerp look
       const currentLook = new THREE.Vector3().lerpVectors(p1, p2, segmentProgress);
       camera.lookAt(currentLook);
     } else return true;
   }
 
-    // --- SCENE 10 (Dulu 9) ---
+    // --- Scene 10 ---
 else if (sceneNumber === 10) {
         if (progress < 1.0) {
             progress += delta / SCENE_10.duration;

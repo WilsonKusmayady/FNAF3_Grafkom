@@ -8,22 +8,19 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { GlitchPass } from "three/examples/jsm/postprocessing/GlitchPass.js";
 
 // --- IMPORTS ---
-// Perhatikan kita import getBodyMesh sekarang
+// Import getBodyMesh
 import { loadSpringtrap, updateSpringtrap, setSpringtrapVisible, startSpringtrapSequence, getWalkingModel, getBodyMesh } from "./Springtrap_walking.js";
 import { setupCinematic, playCinematic, triggerScene7, resetScene7Trigger } from "./Cinematics.js";
-import { CollisionSystem } from './player/Collision.js';
-// EnemyCollisionSystem dihapus sementara karena jumpscare dimatikan
+import { CollisionSystem } from './Collision.js';
 
-// ==========================================
-// 1. GLOBAL VARIABLES & CONFIG
-// ==========================================
+// 1. Global & Config
 const clock = new THREE.Clock();
 const rotatingStars = [];
-const flickeringScreens = []; // Array untuk arcade screens yang flicker
+const flickeringScreens = []; // Flickering screens
 let springtrapMixer; 
 let springtrapModel = null;
 
-let controls; // Global Scope
+let controls; // Scope
 
 // Physics Vars
 const PLAYER_HEIGHT = 2.8; 
@@ -70,7 +67,7 @@ const cctvCameras = [
   { id: "CAM 05", label: "Service Room", pos: new THREE.Vector3(9.42, 6.22, -51.89), lookAt: new THREE.Vector3(19.04, 5.06, -54.35), fov: 20, axis: "x", speed: 0.3, range: 0.15 },
 ];
 
-// --- 2. SETUP CORE ---
+// --- 2. Core Setup ---
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
 scene.fog = new THREE.FogExp2(0x000000, 0.025);
@@ -95,7 +92,7 @@ renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
-// --- 3. POST PROCESSING ---
+// --- 3. Post-Processing ---
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(scene, camera);
 composer.addPass(renderPass);
@@ -107,7 +104,7 @@ glitchPass.enabled = true;
 composer.addPass(glitchPass);
 composer.addPass(new OutputPass());
 
-// --- 4. LIGHTING ---
+// --- 4. Lighting ---
 const flashlight = new THREE.SpotLight(0xffffff, 150, 40, Math.PI * 0.1, 0.5);
 flashlight.castShadow = true;
 flashlight.position.set(0.3, -0.2, 0);
@@ -133,7 +130,7 @@ scene.add(ambientLight);
 const hemiLight = new THREE.HemisphereLight(0xffffff, 0x080820, 0.05);
 scene.add(hemiLight);
 
-// --- 5. AUDIO ---
+// --- 5. Audio ---
 const listener = new THREE.AudioListener();
 camera.add(listener);
 const bgmSound = new THREE.Audio(listener);
@@ -147,7 +144,7 @@ audioLoader.load("../assets/sound/cinematic_audio/henry_speech_audio.mp3", (buff
     cinematicSound.setBuffer(buffer); cinematicSound.setLoop(false); cinematicSound.setVolume(1.0);
 });
 
-// --- 6. LOADER & MAP LOGIC ---
+// --- 6. Loader & Map ---
 const loader = new GLTFLoader();
 const OBSTACLE_KEYWORDS = ['ARCADE', 'DESK', 'TABLE', 'CHAIR', 'CABINET', 'SHELF', 'EXIT', 'FAN', 'PIPE'];
 
@@ -170,7 +167,7 @@ loader.load("../assets/models/mapfnaf3_1.glb", (gltf) => {
             const nameUpper = child.name.toUpperCase();
             const combinedName = nameUpper + "_" + (child.parent ? child.parent.name.toUpperCase() : "");
 
-            // --- COLLISION LOGIC (MAP) ---
+            // --- Map Collision ---
             let isSolid = false;
             let debugColor = 0xff0000;
 
@@ -193,7 +190,7 @@ loader.load("../assets/models/mapfnaf3_1.glb", (gltf) => {
                 child.userData.debugMaterial = new THREE.MeshBasicMaterial({ color: debugColor, wireframe: true, transparent: true, opacity: 0.3 });
             }
 
-            // --- VISUAL LOGIC (LIGHTING DARI TEMAN) ---
+            // --- Visual Logic ---
             if (name.includes("eyes")) {
                 child.material = child.material.clone();
                 child.material.emissive = new THREE.Color(0xffffff);
@@ -217,7 +214,7 @@ loader.load("../assets/models/mapfnaf3_1.glb", (gltf) => {
                 spotLight.target = target;
                 child.add(spotLight);
             } else if (name.includes("lamp") && !name.includes("spot")) {
-                // Lighting config dari teman dengan variants
+                // Lighting variants
                 let lightColor = 0xffaa00;
                 let intensity = 30;
                 let distance = 15;
@@ -277,7 +274,7 @@ loader.load("../assets/models/mapfnaf3_1.glb", (gltf) => {
                 child.userData.rotationSpeed = Math.random() * 0.005 + 0.002;
                 if (child.material) child.material.emissive = new THREE.Color(0x222222);
             } else if (name.includes("arcade_screen_1") || name.includes("arcade_screen_2")) {
-                // Lighting dari teman dengan flickering
+                // Flickering variants
                 let intensity = 12;
                 let distance = 20;
                 let useShadow = true;
@@ -314,7 +311,7 @@ loader.load("../assets/models/mapfnaf3_1.glb", (gltf) => {
                 child.add(screenLight);
                 child.userData.originalMaterial = child.material.clone();
                 
-                // Flickering effect untuk screen 1
+                // Flicker effect
                 if (name.includes("arcade_screen_1")) {
                     flickeringScreens.push({
                         light: screenLight,
@@ -342,7 +339,7 @@ loader.load("../assets/models/mapfnaf3_1.glb", (gltf) => {
     console.log(`Map Loaded. Collision Objects: ${collisionSystem.collidableMeshList.length}`);
 });
 
-// --- 7. LOAD SPRINGTRAP (BACKGROUND / IDLE) ---
+// --- 7. Load Springtrap (Idle) ---
 loader.load("../assets/models/springtrap_animated.glb", (gltf) => {
     const model = gltf.scene;
     springtrapModel = model;
@@ -355,22 +352,17 @@ loader.load("../assets/models/springtrap_animated.glb", (gltf) => {
     model.position.set(0, 0, 0); 
     model.rotation.set(0, 0, 0);
 
-    // -------------------------------------------------------------
-    // [LOGIKA BARU] DAFTARKAN OBJECT_8 KE COLLISION SYSTEM
-    // -------------------------------------------------------------
+    // Register Object_8 Collision
     model.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true; 
             child.receiveShadow = true;
             
-            // Simpan material asli
-            if(child.material) {
-                child.userData.originalMaterial = child.material.clone();
-            }
+            // Save original mat
 
-            // Jika ini Object_8 (Badan)
+            // Object_8 (Body)
             if (child.name === "Object_8") {
-                // Siapkan Debug Material (Merah Wireframe)
+                // Debug Mat (Red)
                 child.userData.debugMaterial = new THREE.MeshBasicMaterial({ 
                     color: 0xff0000, 
                     wireframe: true,
@@ -378,7 +370,7 @@ loader.load("../assets/models/springtrap_animated.glb", (gltf) => {
                     opacity: 0.5
                 });
 
-                // LANGSUNG DAFTARKAN KE COLLISION SYSTEM!
+                // Add to collision
                 collisionSystem.add(child);
                 console.log("Springtrap Idle: Object_8 registered as Collision.");
             }
@@ -390,7 +382,6 @@ loader.load("../assets/models/springtrap_animated.glb", (gltf) => {
             }
         }
     });
-    // -------------------------------------------------------------
 
     scene.add(container);
 
@@ -406,10 +397,7 @@ loader.load("../assets/models/springtrap_animated.glb", (gltf) => {
 // Load Walking Springtrap Module
 loadSpringtrap(scene);
 
-// ==========================================
-// 8. LOGIC & EVENTS
-// ==========================================
-
+// 8. Logic & Events
 let moveForward=false, moveBackward=false, moveLeft=false, moveRight=false, moveUp=false, moveDown=false;
 
 document.addEventListener("click", () => {
@@ -423,7 +411,7 @@ function toggleDebugMode() {
     isDebugMode = !isDebugMode;
     console.log("DEBUG:", isDebugMode);
     
-    // Toggle System Debug (Panah Raycaster)
+    // Toggle Debug
     collisionSystem.setDebug(isDebugMode);
 
     if (isDebugMode) {
@@ -433,8 +421,7 @@ function toggleDebugMode() {
         scene.fog.density = 0;
         glitchPass.enabled = false;
         
-        // Loop semua object collision (Termasuk Map & Springtrap Object_8)
-        // Dan ganti material mereka ke Debug Material
+        // Update collision mats
         collisionSystem.collidableMeshList.forEach(mesh => {
             if(mesh.userData.debugMaterial) {
                 mesh.material = mesh.userData.debugMaterial;
@@ -490,17 +477,17 @@ const onKeyDown = (e) => {
     return;
   }
 
-  // [V] Toggle Debug/Wireframe Mode
+  // [V] Toggle Debug
   if (e.code === "KeyV") { e.preventDefault(); toggleDebugMode(); return; }
 
-  // [M] Toggle Walk/Fly Mode
+  // [M] Toggle Fly
   if (e.code === "KeyM") {
     movementMode = (movementMode === "walk") ? "fly" : "walk";
     console.log(`Movement Mode: ${movementMode.toUpperCase()}`);
     return;
   }
 
-  // [P] Debug: Log Camera Position
+  // [P] Log Cam Pos
   if (e.code === "KeyP" && gameState === "freeroam") {
     const pos = camera.position;
     const dir = new THREE.Vector3();
@@ -570,7 +557,7 @@ const onKeyUp = (e) => {
 document.addEventListener("keydown", onKeyDown);
 document.addEventListener("keyup", onKeyUp);
 
-// --- 9. FUNCTIONS (CINEMATIC & CCTV) ---
+// 9. Cinematics & CCTV
 function startCinematic(sceneId) {
   gameState = "cinematic";
   currentCinematicScene = sceneId;
@@ -611,7 +598,7 @@ function switchCCTV(index) {
   }
 }
 
-// --- 10. TITLE CARD UTILS ---
+// 10. Title Card
 const text1 = "The past cannot be buried.";
 const text2 = "Some horrors don't die.";
 const titleText = "Five Nights at Freddy's 3";
@@ -661,18 +648,18 @@ async function startTitleCardSequence() {
   window.location.reload();
 }
 
-// --- 11. ANIMATION LOOP ---
+// 11. Animation Loop
 function animate() {
   requestAnimationFrame(animate);
   const delta = clock.getDelta();
   renderDelta += delta;
 
-  // Background Animations
+  // BG Anims
   if (springtrapMixer) springtrapMixer.update(delta);
   updateSpringtrap(delta);
   if (rotatingStars.length > 0) rotatingStars.forEach((star) => { star.rotation.y += star.userData.rotationSpeed; });
 
-  // Flickering Arcade Screens
+  // Flicker Screens
   if (flickeringScreens.length > 0) {
     flickeringScreens.forEach((screen) => {
       screen.timer += delta;
@@ -714,25 +701,21 @@ function animate() {
 
     if (controls && controls.isLocked === true) {
       
-      // =========================================================
-      // [FIX] DAFTARKAN SPRINGTRAP WALKING (SEKALI SAJA)
-      // =========================================================
+      // Register Walking Springtrap (Once)
       if (!window.hasRegisteredWalkingSpringtrap) {
-          const walkingBody = getBodyMesh(); // Ambil OBJECT_8 asli dari modul
+          const walkingBody = getBodyMesh(); // Get Object_8 body
 
           if (walkingBody) {
-              // Langsung Add ke Collision System
+              // Add to collision
               collisionSystem.add(walkingBody);
               console.log("Springtrap Walking: Object_8 registered as Collision.");
               window.hasRegisteredWalkingSpringtrap = true;
           }
       }
       
-      // =========================================================
-
-      // DUAL MODE: WALK vs FLY
+      // Mode: Walk vs Fly
       if (movementMode === "walk") {
-        // WALK MODE: Physics + Collision
+        // Walk: Physics On
         velocity.x -= velocity.x * 10.0 * delta;
         velocity.z -= velocity.z * 10.0 * delta;
         velocity.y -= GRAVITY * delta; 
@@ -780,7 +763,7 @@ function animate() {
         camera.position.y += velocity.y * delta;
         if (camera.position.y < -20) { velocity.y = 0; camera.position.set(8.0, 3.0, 0.0); }
       } else {
-        // FLY MODE: No physics, free movement (seperti teman)
+        // Fly: Freecam
         velocity.x -= velocity.x * 10.0 * delta;
         velocity.z -= velocity.z * 10.0 * delta;
         velocity.y -= velocity.y * 10.0 * delta;
@@ -843,14 +826,14 @@ function animate() {
     }
   }
 
-  // Safety Check: Render only if composer exists
+  // Safety: Render check
   if (composer && renderDelta > frameInterval) {
     composer.render();
     renderDelta %= frameInterval;
   }
 }
 
-// 12. WINDOW EVENTS
+// 12. Window Events
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();

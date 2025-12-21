@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-// --- STATE INTERNAL ---
+// Internal State
 let container = null;
 let mixer = null;
 let isMoving = false;
 let bodyMesh = null; // Referensi ke Object_8 asli
 
-// Konfigurasi Springtrap
+// Springtrap Config
 const CONFIG = {
   path: "../assets/models/springtrap_spesial.glb",
   scale: 1.75,
@@ -18,12 +18,11 @@ const CONFIG = {
   stopDistance: 0.1,
 };
 
-// --- GETTERS ---
+// Getters
 export function getWalkingModel() { return container; }
 export function getBodyMesh() { return bodyMesh; } 
 
-// --- [BARU] FUNGSI GETTER POSISI ---
-// Agar Cinematics.js bisa tahu posisi Springtrap secara realtime
+// Position Getter
 export function getSpringtrapPosition() {
   if (container) return container.position.clone();
   return new THREE.Vector3(0, 0, 0); // Fallback
@@ -43,24 +42,22 @@ export function loadSpringtrap(scene) {
       model.position.set(0, 0, 0);
       model.rotation.set(0, Math.PI, 0);
       
-      // -----------------------------------------------------------
-      // [LOGIKA BARU] SIAPKAN OBJECT_8 SEBAGAI COLLISION
-      // -----------------------------------------------------------
+      // Setup Object_8 Collision
       model.traverse((child) => {
         if (child.isMesh) {
             child.castShadow = true;
             child.receiveShadow = true;
             
-            // Simpan material asli dulu (Penting untuk toggle debug)
+            // Save original mat
             if(child.material) {
                 child.userData.originalMaterial = child.material.clone();
             }
 
-            // Cek apakah ini BODY UTAMA (Object_8)
+            // Check Object_8 (Body)
             if (child.name === "Object_8") {
-                bodyMesh = child; // Simpan referensi
+                // Save ref
                 
-                // Siapkan Material Debug (Wireframe Merah) mirip Map
+                // Debug Mat (Red)
                 child.userData.debugMaterial = new THREE.MeshBasicMaterial({ 
                     color: 0xff0000, 
                     wireframe: true,
@@ -72,7 +69,6 @@ export function loadSpringtrap(scene) {
             }
         }
       });
-      // -----------------------------------------------------------
 
       scene.add(container);
 
@@ -111,8 +107,8 @@ export function updateSpringtrap(delta) {
       container.lookAt(target.x, currentPos.y, target.z);
       container.position.add(direction.multiplyScalar(CONFIG.walkSpeed * delta));
     } else {
-      container.position.copy(CONFIG.startPos); // Opsional: Loop balik
-      // isMoving = false; // Atau stop
+      container.position.copy(CONFIG.startPos); // Loop back
+      // or stop
     }
   }
 }

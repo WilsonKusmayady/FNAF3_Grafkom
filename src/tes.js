@@ -9,33 +9,31 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GlitchPass } from 'three/examples/jsm/postprocessing/GlitchPass.js'; // Efek Kamera Rusak FNAF
 
-// 1. SETUP SCENE (FNAF MOOD)
+// 1. Scene Setup
 let mixer;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x000000); // Hitam pekat
-scene.fog = new THREE.FogExp2(0x000000, 0.025); // Kabut gelap
+scene.background = new THREE.Color(0x000000); // Black
+scene.fog = new THREE.FogExp2(0x000000, 0.025); // Dark fog
 
 const camera = new THREE.PerspectiveCamera(10, window.innerWidth / window.innerHeight, 0.1, 1000);
-// POSISI KAMERA KITA RESET:
-// Kita tidak tahu di mana "Kantor" di map baru ini.
-// Mulai dari luar (0, 5, 10) dan kita cari manual.
+// Camera Reset
 camera.position.set(6.52, 5, 3); 
 
-// --- TAMBAHAN SENTER (BAGIAN 1) ---
+// Flashlight Setup
 // SpotLight(color, intensity, distance, angle, penumbra, decay)
 // angle: Kerucut cahaya (semakin kecil, semakin sempit)
 // penumbra: Kehalusan pinggiran cahaya
 const flashlight = new THREE.SpotLight(0xffffff, 150, 40, Math.PI * 0.1, 0.25);
 flashlight.castShadow = true;
-// Target senter (agar cahayanya tidak menempel di kamera)
+// Flashlight target
 // flashlight.target.position.set(0, 0, -1); 
 
-// Tempelkan senter & targetnya ke kamera
+// Attach to cam
 camera.add(flashlight);
 // camera.add(flashlight.target);
 scene.add(flashlight.target);
 
-// Tambahkan kamera (yang berisi senter) ke scene
+// Add cam to scene
 scene.add(camera); 
 // --- AKHIR TAMBAHAN SENTER ---
 
@@ -45,12 +43,12 @@ renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.8; // Sedikit lebih gelap
+renderer.toneMappingExposure = 0.8; // Darker tone
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
-// 2. PENCAHAYAAN (FNAF STYLE: Gelap, Point Light)
-// Cahaya ambient: Nyaris mati, hanya untuk bayangan
+// 2. Lighting
+// Ambient (Low)
 const ambientLight = new THREE.AmbientLight(0x404040, 1.5);
 scene.add(ambientLight);
 
@@ -66,50 +64,47 @@ scene.add(ambientLight);
 // redLight.castShadow = true;
 // scene.add(redLight);
 
-// --- TAMBAHAN LAMPU ATAP (CEILING LIGHT) ---
+// Ceiling Light
 // PointLight(warna, intensitas, jarak, decay)
 // Warna: 0xffaa00 (Kuning hangat ala lampu pijar lama)
 // Intensitas: 50 - 100 (Harus tinggi karena kita pakai ToneMapping)
 // Jarak: 10 - 20 meter
 const ceilingLight = new THREE.PointLight(0xffaa00, 50, 20);
 
-// PENTING: Anda harus mencari posisi X, Y, Z lampu gantung itu manual.
-// Coba geser-geser angka ini sampai pas di tengah model lampu.
+// Adjust position manually
 ceilingLight.position.set(0, 4.5, 0); 
 
-ceilingLight.castShadow = false; // Agar benda di bawahnya punya bayangan
-ceilingLight.shadow.bias = -0.0001; // Mengurangi glitch bayangan
+ceilingLight.castShadow = false; // Cast shadow
+ceilingLight.shadow.bias = -0.0001; // Reduce artifact
 
 scene.add(ceilingLight);
 
-// --- TAMBAHAN CAHAYA PENGISI (HEMISPHERE LIGHT) ---
+// Hemi Light
 // HemisphereLight(warnaLangit, warnaTanah, intensitas)
 // Warna: Abu-abu gelap (0x222222) supaya tetap seram, tapi detail atap terlihat.
 // Intensitas: 0.2 (Jangan terlalu terang, nanti horornya hilang)
 const hemiLight = new THREE.HemisphereLight(0xffffff, 0x080820, 0.05);
 scene.add(hemiLight);
 
-// --- SETUP AUDIO BGM ---
+// Audio BGM
 
-// 1. Buat "Telinga" (Listener) dan tempel di Kamera
-// Agar ke mana pun kamera pergi, suaranya ikut terdengar
+// 1. Listener
 const listener = new THREE.AudioListener();
 camera.add(listener);
 
-// 2. Buat Sumber Suara Global (Non-Positional Audio)
-// Cocok untuk BGM karena suaranya rata di semua tempat (tidak mengecil saat menjauh)
+// 2. Global Audio
 const bgmSound = new THREE.Audio(listener);
 
-// 3. Load File Audio
+// 3. Load Audio
 const audioLoader = new THREE.AudioLoader();
 audioLoader.load(
-    '../assets/sound/bgm/ambience_3.mp3', // GANTI DENGAN NAMA FILE ANDA
+    '../assets/sound/bgm/ambience_3.mp3', // File path
     function(buffer) {
         bgmSound.setBuffer(buffer);
-        bgmSound.setLoop(true);   // AGAR TERUS BERPUTAR (LOOPING)
-        bgmSound.setVolume(0.5);  // Volume: 0.0 (Mati) sampai 1.0 (Penuh)
+        bgmSound.setLoop(true);   // Loop
+        bgmSound.setVolume(0.5);  // Volume
         
-        // bgmSound.play(); // <-- Jangan play di sini, nanti diblokir browser!
+        // bgmSound.play(); // <-- Don't play here (browser policy)
     },
     // onProgress (opsional)
     function (xhr) {
@@ -121,25 +116,25 @@ audioLoader.load(
     }
 );
 
-// 3. LOAD MAP FNAF 3
+// 3. Load Map
 const loader = new GLTFLoader();
 loader.load(
-    // '../assets/models/fnaf_3_map.glb', // <-- NAMA FILE BARU
+    // '../assets/models/fnaf_3_map.glb', // File
     '../assets/models/non_fix_test.glb', // <-- NAMA FILE BARU
 
     (gltf) => {
         const map = gltf.scene;
         
-        // Kita reset scale & position ke 0. Mungkin perlu diubah.
+        // Reset transform
         map.scale.set(1, 1, 1);
         map.position.set(0, 0, 0);
 
-        // Loop untuk fix texture HD & bayangan
+        // Fix texture & shadow
         map.traverse((child) => {
             if (child.isMesh) {
                 child.castShadow = true;
                 child.receiveShadow = true;
-        // --- PERBAIKAN PANTULAN CAHAYA (ANTI-KINCLONG) ---
+        // Fix reflections
                 if (child.material) {
                     // 1. ROUGHNESS (Kekasaran)
                     // 0.0 = Licin banget (kayak kaca/keramik basah) -> Memantulkan cahaya tajam
@@ -152,7 +147,7 @@ loader.load(
                     // Set ke 0 (Bukan logam) atau angka kecil.
                     child.material.metalness = 0.0;
 
-                    // PENTING: Update material
+                    // Update mat
                     child.material.needsUpdate = true;
                 }
                 // --- AKHIR PERBAIKAN ---
@@ -173,40 +168,37 @@ loader.load(
     }
 );
 
-// Load Springtrap Model (Fix Ukuran & Posisi Stabil)
+// Load Springtrap
 loader.load(
     '../assets/models/springtrap_animated.glb', 
     (gltf) => {
         const model = gltf.scene;
 
-        // --- 1. BUAT CONTAINER (WADAH) ---
+        // 1. Container
         const container = new THREE.Group();
         container.add(model);
 
-        // --- 2. ATUR POSISI & UKURAN PADA WADAHNYA ---
-        // (Ini yang tidak akan berubah meski animasi diganti)
+        // 2. Container Transform
         container.scale.set(3.5, 3.5, 3.5); 
         container.position.set(5.5, 3, 0); 
 
-        // (Opsional) Putar wadahnya jika arah hadap salah
+        // Optional rotation
         // container.rotation.y = Math.PI; 
 
-        // --- 3. RESET MODEL ASLI KE 0 ---
-        // Kita paksa model di dalam wadah menjadi default.
-        // Supaya animasi berjalan di titik 0 lokal wadah.
+        // 3. Reset Model Local
         model.position.set(0, 0, 0);
         model.scale.set(1, 1, 1);
         model.rotation.set(0, 0, 0);
 
-        // --- 4. MASUKKAN WADAH KE SCENE ---
+        // 4. Add to Scene
         scene.add(container);
 
-        // --- 5. SETUP BAYANGAN & MATERIAL ---
+        // 5. Shadow & Mat
         model.traverse((child) => {
             if (child.isMesh) {
                 child.castShadow = true;
                 child.receiveShadow = true;
-                // Bikin texturenya agak kasar biar seram
+                // Rough texture
                 if(child.material) {
                     child.material.roughness = 0.8;
                     child.material.metalness = 0.1;
@@ -214,15 +206,14 @@ loader.load(
             }
         });
 
-        // --- 6. BAGIAN ANIMASI ---
+        // 6. Animation
         if (gltf.animations && gltf.animations.length > 0) {
-            mixer = new THREE.AnimationMixer(model); // Mixer tetap pada MODEL
+            mixer = new THREE.AnimationMixer(model); // Mixer on model
 
-            // DEBUG: Lihat daftar nama animasi di Console (F12)
+            // Debug anims
             console.log("Daftar Animasi Springtrap:", gltf.animations);
 
-            // GANTI ANGKA [0] DENGAN NOMOR ANIMASI LAIN
-            // Coba ganti ke [1], [2], dst. Ukurannya akan TETAP BESAR (3.5).
+            // Change anim index here
             const action = mixer.clipAction(gltf.animations[0]); 
             
             action.play(); 
