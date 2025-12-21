@@ -6,7 +6,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { GlitchPass } from "three/examples/jsm/postprocessing/GlitchPass.js";
-import { setupCinematic, playCinematic } from "./Cinematics.js"; 
+import { setupCinematic, playCinematic } from "./Cinematics_1.js"; 
 import { CollisionSystem } from './player/Collision.js'; 
 
 // --- GLOBAL VARS ---

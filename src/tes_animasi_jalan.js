@@ -8,8 +8,8 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { GlitchPass } from "three/examples/jsm/postprocessing/GlitchPass.js";
 
 // Import fungsi load dan update
-import { loadSpringtrap, updateSpringtrap, setSpringtrapVisible, startSpringtrapSequence } from "./Springtrap_walking.js";
-import { setupCinematic, playCinematic, triggerScene7, resetScene7Trigger } from "./Cinematics.js";
+import { loadSpringtrap, updateSpringtrap, setSpringtrapVisible, startSpringtrapSequence } from "./Springtrap_walking_1.js";
+import { setupCinematic, playCinematic, triggerScene7, resetScene7Trigger } from "./Cinematics_1.js";
 
 // --- VARIABEL GLOBAL ---
 const clock = new THREE.Clock();

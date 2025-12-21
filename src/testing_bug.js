@@ -10,7 +10,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GlitchPass } from 'three/examples/jsm/postprocessing/GlitchPass.js';
 
 // Import Cinematics
-import { setupCinematic, playCinematic } from '../src/Cinematics.js';
+import { setupCinematic, playCinematic } from '../src/Cinematics_1.js';
 
 // --- VARIABEL GLOBAL ---
 const clock = new THREE.Clock(); // PENTING: Untuk menghitung waktu & fisika stabil

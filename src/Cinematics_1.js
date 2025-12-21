@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getSpringtrapPosition } from "./Springtrap_walking.js";
+import { getSpringtrapPosition } from "./Springtrap_walking_1.js";
 
 // --- VARIABEL GLOBAL PROGRESS ---
 let progress = 0;

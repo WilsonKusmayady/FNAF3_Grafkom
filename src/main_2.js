@@ -10,7 +10,7 @@ import { GlitchPass } from "three/examples/jsm/postprocessing/GlitchPass.js";
 // --- IMPORTS ---
 // Perhatikan kita import getBodyMesh sekarang
 import { loadSpringtrap, updateSpringtrap, setSpringtrapVisible, startSpringtrapSequence, getWalkingModel, getBodyMesh } from "./Springtrap_walking_1.js";
-import { setupCinematic, playCinematic, triggerScene7, resetScene7Trigger } from "./Cinematics.js";
+import { setupCinematic, playCinematic, triggerScene7, resetScene7Trigger } from "./Cinematics_1.js";
 import { CollisionSystem } from './player/Collision.js';
 // EnemyCollisionSystem dihapus sementara karena jumpscare dimatikan
 
