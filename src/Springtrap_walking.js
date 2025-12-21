@@ -90,3 +90,7 @@ export function updateSpringtrap(delta) {
 export function setSpringtrapVisible(isVisible) {
   if (container) container.visible = isVisible;
 }
+
+export function getWalkingModel() {
+    return container; // Mengembalikan object Group Springtrap
+}

@@ -8,9 +8,10 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { GlitchPass } from "three/examples/jsm/postprocessing/GlitchPass.js";
 
 // --- IMPORTS ---
-import { loadSpringtrap, updateSpringtrap, setSpringtrapVisible, startSpringtrapSequence } from "./Springtrap_walking.js";
+import { loadSpringtrap, updateSpringtrap, setSpringtrapVisible, startSpringtrapSequence, getWalkingModel } from "./Springtrap_walking.js";
 import { setupCinematic, playCinematic, triggerScene7, resetScene7Trigger } from "./Cinematics.js";
-import { CollisionSystem } from './player/Collision.js'; 
+import { CollisionSystem } from './player/Collision.js';
+import { EnemyCollisionSystem } from './player/EnemyCollision.js'
 
 // --- 1. GLOBAL VARIABLES & CONFIG ---
 const clock = new THREE.Clock();
@@ -27,6 +28,7 @@ let canJump = false;
 
 // System Vars
 const collisionSystem = new CollisionSystem(new THREE.Scene()); 
+const enemyCollision = new EnemyCollisionSystem(new THREE.Scene());
 let isDebugMode = false;
 
 // Game State
@@ -72,6 +74,9 @@ scene.fog = new THREE.FogExp2(0x000000, 0.025);
 // Init Collision Scene
 collisionSystem.scene = scene;
 collisionSystem.arrows.forEach(a => scene.add(a));
+
+// Init Enemy Collision Scene
+enemyCollision.scene = scene;
 
 const camera = new THREE.PerspectiveCamera(84, window.innerWidth / window.innerHeight, 0.1, 1000);
 camera.position.copy(INTRO_CAM_POS);
@@ -190,16 +195,30 @@ loader.load("../assets/models/mapfnaf3_1.glb", (gltf) => {
         let isSolid = false;
         let debugColor = 0xff0000;
 
-        if (combinedName.includes("COL_FLOOR") || combinedName.includes("COL_MAIN_STRUCTURE") || combinedName.includes("FLOOR")) {
-            isSolid = true; debugColor = 0x00ff00;
-        } else if (combinedName.includes("COL_ROOF") || combinedName.includes("CEILING")) {
-            isSolid = true; debugColor = 0x800080;
-        } else if (combinedName.includes("COL_WALL") || combinedName.includes("COL_DOOR") || combinedName.includes("COL_FRAME") || combinedName.includes("WALL")) {
-            isSolid = true; debugColor = 0xff0000;
-        } else if (OBSTACLE_KEYWORDS.some(key => combinedName.includes(key))) {
-            isSolid = true; debugColor = 0xffff00;
-        } else if (nameUpper.includes("OBJECT") || nameUpper.includes("CUBE")) {
-            isSolid = true; debugColor = 0x0000ff;
+        // 1. Lantai (Hijau)
+        if (combinedName.includes("COL_FLOOR") || combinedName.includes("COL_MAIN_STRUCTURE")) {
+            isSolid = true; debugColor = 0x00ff00; 
+        }
+        // 2. Atap (Ungu)
+        else if (combinedName.includes("COL_ROOF") || combinedName.includes("CEILING")) {
+            isSolid = true; debugColor = 0x800080; 
+        }
+        // 3. VENTILASI & KABEL (Orange) - [FIX DISINI]
+        else if (combinedName.includes("COL_VENT") || combinedName.includes("COL_CABLE")) {
+            isSolid = true; debugColor = 0xffa500; // Orange biar beda
+            console.log("Vent/Cable Detected:", child.name); // Crosscheck di console
+        }
+        // 4. Dinding/Pintu (Merah)
+        else if (combinedName.includes("COL_WALL") || combinedName.includes("COL_DOOR") || combinedName.includes("COL_FRAME")) {
+            isSolid = true; debugColor = 0xff0000; 
+        }
+        // 5. Props (Kuning)
+        else if (OBSTACLE_KEYWORDS.some(key => combinedName.includes(key))) {
+            isSolid = true; debugColor = 0xffff00; 
+        }
+        // 6. Generic Collision (Biru)
+        else if (nameUpper.includes("OBJECT") || nameUpper.includes("CUBE")) {
+            isSolid = true; debugColor = 0x0000ff; 
         }
 
         if (isSolid) {
@@ -301,6 +320,7 @@ loader.load("../assets/models/springtrap_animated.glb", (gltf) => {
     container.position.set(5.5, 3, 0);
     model.position.set(0, 0, 0); model.scale.set(1, 1, 1); model.rotation.set(0, 0, 0);
     scene.add(container);
+    enemyCollision.addEnemy(container, 2.0, "Springtrap Office Window");
     model.traverse((child) => {
       if (child.isMesh) {
         child.castShadow = true; child.receiveShadow = true;
@@ -316,6 +336,7 @@ loader.load("../assets/models/springtrap_animated.glb", (gltf) => {
 
 // Load Walking Springtrap Module
 loadSpringtrap(scene);
+enemyCollision.addEnemy(springtrapModel, 2.0, "Springtrap Walking (Hallway)");
 
 // 8. CONTROLS & FUNCTIONS
 const controls = new PointerLockControls(camera, document.body);
@@ -328,28 +349,72 @@ document.addEventListener("click", () => {
   }
 });
 
+function swapDebugMaterial(model, isDebug) {
+    if (!model) return;
+    
+    model.traverse((child) => {
+        if (child.isMesh) {
+            // Setup material debug jika belum ada
+            if (!child.userData.debugMaterial) {
+                child.userData.originalMaterial = child.material.clone();
+                child.userData.debugMaterial = new THREE.MeshBasicMaterial({
+                    color: 0xff0000, // Merah untuk Musuh
+                    wireframe: true,
+                    wireframeLinewidth: 2
+                });
+            }
+
+            // Swap
+            if (isDebug) {
+                child.material = child.userData.debugMaterial;
+            } else {
+                child.material = child.userData.originalMaterial;
+            }
+        }
+    });
+}
+
 function toggleDebugMode() {
     isDebugMode = !isDebugMode;
     console.log("DEBUG:", isDebugMode);
+    
+    // 1. Toggle Collision Arrows & Kill Zones
     collisionSystem.setDebug(isDebugMode);
+    if (typeof enemyCollision !== 'undefined') enemyCollision.setDebug(isDebugMode);
 
+    // 2. Logic Lighting (Terang/Gelap)
     if (isDebugMode) {
         sunLight.intensity = 1.0; 
         ambientLight.intensity = 2.0;
         scene.fog.density = 0;
         glitchPass.enabled = false;
-        collisionSystem.collidableMeshList.forEach(mesh => {
-            if(mesh.userData.debugMaterial) mesh.material = mesh.userData.debugMaterial;
-        });
     } else {
         sunLight.intensity = 0;
         ambientLight.intensity = 0.5;
         scene.fog.density = 0.025;
-        if(gameState === "freeroam") glitchPass.enabled = false;
-        else glitchPass.enabled = true;
-        collisionSystem.collidableMeshList.forEach(mesh => {
+        // Kembalikan glitch hanya jika bukan freeroam atau sesuai state
+        if(gameState !== "freeroam") glitchPass.enabled = true;
+        else glitchPass.enabled = false;
+    }
+
+    // 3. Toggle Wireframe MAP (Dinding/Lantai)
+    collisionSystem.collidableMeshList.forEach(mesh => {
+        if (isDebugMode) {
+            if(mesh.userData.debugMaterial) mesh.material = mesh.userData.debugMaterial;
+        } else {
             if(mesh.userData.originalMaterial) mesh.material = mesh.userData.originalMaterial;
-        });
+        }
+    });
+
+    // 4. [BARU] Toggle Wireframe SPRINGTRAP (Background)
+    if (springtrapModel) {
+        swapDebugMaterial(springtrapModel, isDebugMode);
+    }
+
+    // 5. [BARU] Toggle Wireframe SPRINGTRAP (Walking/Hallway)
+    const walkingSpringtrap = getWalkingModel(); // Ambil dari module
+    if (walkingSpringtrap) {
+        swapDebugMaterial(walkingSpringtrap, isDebugMode);
     }
 }
 
@@ -542,13 +607,36 @@ function animate() {
     camera.position.copy(INTRO_CAM_POS);
     camera.lookAt(INTRO_CAM_LOOK);
   } 
+// --- FREEROAM DENGAN PHYSICS & ENEMY DETECTION ---
   else if (gameState === "freeroam") {
     setSpringtrapVisible(true);
     if (springtrapModel) springtrapModel.visible = true;
     cinematicCamLight.intensity = 0;
 
     if (controls.isLocked === true) {
-      // --- PHYSICS (KITA) ---
+      // 1. Daftarkan Springtrap Hallway ke sistem collision (Cek sekali saja)
+      if (!window.hasRegisteredWalkingSpringtrap) {
+          const walkingMesh = getWalkingModel(); // Diambil dari import
+          if (walkingMesh) {
+              // Radius 1.5 meter = Mati
+              enemyCollision.addEnemy(walkingMesh, 1.5, "Springtrap Hallway");
+              window.hasRegisteredWalkingSpringtrap = true;
+              console.log("💀 Springtrap Hallway Registered for Kills!");
+          }
+      }
+
+      // 2. Cek Kematian (Jarak Player vs Musuh)
+      if (enemyCollision.checkDeath(camera.position)) {
+          console.log("GAMEOVER - JUMPSCARE!");
+          // Disini nanti panggil fungsi Jumpscare screen
+          // Sementara reset posisi dulu
+          velocity.set(0, 0, 0);
+          camera.position.set(8.0, 3.0, 0.0); 
+      }
+      // ---------------------------------------------------------
+
+
+      // --- PHYSICS ENGINE (GRAVITASI & GERAK) ---
       velocity.x -= velocity.x * 10.0 * delta;
       velocity.z -= velocity.z * 10.0 * delta;
       velocity.y -= GRAVITY * delta; 
@@ -562,7 +650,7 @@ function animate() {
       if (moveForward || moveBackward) velocity.z -= direction.z * speed * delta;
       if (moveLeft || moveRight) velocity.x -= direction.x * speed * delta;
 
-      // 3-Ray Wall Check
+      // 3. HORIZONTAL COLLISION (Wall)
       const camDir = new THREE.Vector3();
       camera.getWorldDirection(camDir);
       camDir.y = 0; camDir.normalize();
@@ -583,14 +671,16 @@ function animate() {
           }
       }
 
-      // Ceiling Check
+      // 4. CHECK CEILING
       if (velocity.y > 0 && collisionSystem.checkCeiling(camera.position)) velocity.y = 0; 
 
-      // Floor Check (Waist Logic)
+      // 5. CHECK FLOOR (Snap & Gravity)
       const groundInfo = collisionSystem.getGroundHeight(camera.position);
       if (groundInfo) {
           const waistToFloorDist = groundInfo.distance;
           const distFeetToFloor = waistToFloorDist - 1.3; 
+
+          // Snap Logic (Toleransi 0.25)
           if (distFeetToFloor <= 0.25 && velocity.y <= 0) {
               velocity.y = 0;
               camera.position.y = groundInfo.point.y + PLAYER_HEIGHT; 
@@ -598,10 +688,16 @@ function animate() {
           }
       }
 
+      // Apply Gravity
       camera.position.y += velocity.y * delta;
-      if (camera.position.y < -20) { velocity.y = 0; camera.position.set(8.0, 3.0, 0.0); }
+
+      // Void Respawn
+      if (camera.position.y < -20) {
+          velocity.y = 0;
+          camera.position.set(8.0, 3.0, 0.0); 
+      }
     }
-  } 
+  }
   else if (gameState === "cinematic") {
     // Cinematic Logic (Teman)
     const isFinished = playCinematic(camera, currentCinematicScene, delta);
