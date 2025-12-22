@@ -1,0 +1,1025 @@
+================================================================================
+                   WIREFRAME DEBUG MODE SYSTEM - FNAF3 GRAFKOM
+                          DOKUMENTASI LENGKAP UNTUK PRESENTASI
+================================================================================
+
+DAFTAR ISI:
+1. Pengenalan Wireframe & Debug Mode
+2. Konsep Material dalam THREE.js
+3. Sistem Material Switching
+4. Mengapa Wireframe Exact Seperti Bentuk Asli
+5. Implementasi Detail
+6. Color Coding System
+7. Integrasi dengan Collision System
+8. Perbandingan Material Types
+9. FAQ Dosen
+
+================================================================================
+1. PENGENALAN WIREFRAME & DEBUG MODE
+================================================================================
+
+DEFINISI WIREFRAME:
+Wireframe adalah representasi visual 3D object yang hanya menampilkan "kerangka"
+atau edge (garis tepi) dari geometry, tanpa menampilkan permukaan solid.
+
+ANALOGI SEDERHANA:
+Bayangkan rumah yang masih dalam tahap konstruksi:
+- Normal Rendering: Rumah dengan tembok, cat, tekstur lengkap
+- Wireframe: Hanya rangka besi/kayu yang membentuk struktur rumah
+
+FUNGSI DEBUG MODE:
+Debug mode adalah mode khusus untuk developer dimana scene divisualisasikan
+dalam bentuk wireframe agar bisa melihat:
+- Collision bounds dari object
+- Geometri asli tanpa tekstur
+- Layer-layer object yang mungkin overlapping
+- Area yang seharusnya collidable
+
+KEUNTUNGAN WIREFRAME DEBUG:
+✅ Melihat struktur geometry dengan jelas
+✅ Mendeteksi object yang salah register collision
+✅ Verify bahwa collision mesh match dengan visual
+✅ Debugging clipping/intersection issues
+✅ Presentasi/demo cara kerja sistem
+
+CARA MENGAKTIFKAN:
+Tekan tombol "V" saat dalam freeroam mode
+
+File: src/main.js (Line 491)
+
+    if (e.code === "KeyV") { 
+        e.preventDefault(); 
+        toggleDebugMode(); 
+        return; 
+    }
+
+================================================================================
+2. KONSEP MATERIAL DALAM THREE.JS
+================================================================================
+
+APA ITU MATERIAL?
+Material adalah "kulit" atau "permukaan" yang menutupi geometry 3D object.
+Material menentukan bagaimana object terlihat dan bereaksi terhadap cahaya.
+
+KOMPONEN 3D OBJECT DI THREE.JS:
+
+    3D Object (Mesh)
+    ├── Geometry  ← BENTUK (kubus, sphere, custom model)
+    └── Material  ← TAMPILAN (warna, tekstur, refleksi)
+
+ANALOGI:
+- Geometry = Rangka manusia (skeleton)
+- Material = Kulit, pakaian, makeup
+
+JENIS MATERIAL DI THREE.JS:
+
+1. MeshBasicMaterial
+   - Tidak terpengaruh cahaya
+   - Flat shading, warna solid
+   - Paling simple & performant
+   - Cocok untuk: UI, wireframe, debug
+
+2. MeshStandardMaterial (Default)
+   - Realistic lighting (PBR - Physically Based Rendering)
+   - Support roughness, metalness, normal maps
+   - Cocok untuk: Game assets, realistic rendering
+
+3. MeshPhongMaterial
+   - Shiny surfaces dengan specular highlights
+   - Older lighting model
+   - Cocok untuk: Plastic, glossy objects
+
+4. MeshLambertMaterial
+   - Matte surfaces, no shine
+   - Simple lighting calculation
+   - Cocok untuk: Non-reflective objects
+
+PROPERTY MATERIAL YANG RELEVAN:
+
+    const material = new THREE.MeshBasicMaterial({
+        color: 0xff0000,        // Warna merah
+        wireframe: true,        // Tampilkan sebagai wireframe
+        transparent: true,      // Enable transparency
+        opacity: 0.3,           // Opacity 30% (semi-transparan)
+        side: THREE.DoubleSide  // Render both sides (optional)
+    });
+
+PENJELASAN PROPERTY:
+
+1. color
+   Warna material dalam format hexadecimal
+   - 0xff0000 = Merah murni (R=255, G=0, B=0)
+   - 0x00ff00 = Hijau murni (R=0, G=255, B=0)
+   - 0x0000ff = Biru murni (R=0, G=0, B=255)
+
+2. wireframe
+   - true: Hanya tampilkan garis edge
+   - false: Tampilkan permukaan solid (default)
+
+3. transparent
+   - true: Material bisa semi-transparan
+   - false: Material sepenuhnya opaque
+
+4. opacity
+   - Nilai 0.0 - 1.0
+   - 0.0 = Sepenuhnya transparan (invisible)
+   - 1.0 = Sepenuhnya solid (opaque)
+   - 0.3 = 30% opacity (semi-transparan)
+
+================================================================================
+3. SISTEM MATERIAL SWITCHING
+================================================================================
+
+KONSEP DUAL MATERIAL SYSTEM:
+
+Setiap collision object menyimpan 2 material:
+
+    mesh.userData.originalMaterial  ← Material asli (normal rendering)
+    mesh.userData.debugMaterial     ← Material wireframe (debug mode)
+
+ALASAN MENGGUNAKAN 2 MATERIAL:
+- Tidak kehilangan material asli saat toggle debug
+- Bisa switch bolak-balik tanpa recreate material
+- Efisien - material di-clone sekali saat loading
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ LIFECYCLE MATERIAL SWITCHING                                                │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+FASE 1: SAAT LOADING MAP/MODEL
+===============================
+
+File: src/main.js (Line 163-196)
+
+    map.traverse((child) => {
+        if (child.isMesh) {
+            // 1. CLONE & SIMPAN MATERIAL ASLI
+            child.userData.originalMaterial = child.material.clone();
+            
+            // 2. CEK APAKAH OBJECT INI COLLIDABLE
+            let isSolid = false;
+            let debugColor = 0xff0000;
+            
+            if (combinedName.includes("COL_FLOOR")) {
+                isSolid = true; 
+                debugColor = 0x00ff00; // Hijau
+            } 
+            else if (combinedName.includes("COL_WALL")) {
+                isSolid = true; 
+                debugColor = 0xff0000; // Merah
+            }
+            // ... dst
+            
+            // 3. JIKA COLLIDABLE, BUAT DEBUG MATERIAL
+            if (isSolid) {
+                collisionSystem.add(child);
+                
+                child.userData.debugMaterial = new THREE.MeshBasicMaterial({ 
+                    color: debugColor, 
+                    wireframe: true, 
+                    transparent: true, 
+                    opacity: 0.3 
+                });
+            }
+        }
+    });
+
+PENJELASAN STEP-BY-STEP:
+
+1. Saat map/model di-load, traverse semua child objects
+
+2. Untuk setiap mesh:
+   - Clone material asli → simpan di userData.originalMaterial
+   - Ini penting agar material asli tidak hilang
+
+3. Cek apakah mesh adalah collision object (via naming convention)
+
+4. Jika iya:
+   - Daftarkan ke collisionSystem
+   - Buat MeshBasicMaterial wireframe → simpan di userData.debugMaterial
+   - Warna disesuaikan dengan tipe collision (floor=hijau, wall=merah, dll)
+
+FASE 2: TOGGLE DEBUG MODE ON
+==============================
+
+File: src/main.js (Line 425-438)
+
+    if (isDebugMode) {
+        // Mode Terang & Wireframe
+        sunLight.intensity = 1.0; 
+        ambientLight.intensity = 2.0;
+        scene.fog.density = 0;
+        flashlight.intensity = 0;
+        glitchPass.enabled = false;
+        
+        // SWAP TO DEBUG MATERIAL
+        collisionSystem.collidableMeshList.forEach(mesh => {
+            if(mesh.userData.debugMaterial) {
+                mesh.material = mesh.userData.debugMaterial;
+            }
+        });
+    }
+
+YANG TERJADI:
+1. Lighting diubah menjadi terang (agar wireframe terlihat jelas)
+2. Fog disabled (agar object jauh tetap visible)
+3. Flashlight & glitch effect off
+4. LOOP semua collision mesh → ganti material ke debugMaterial
+
+FASE 3: TOGGLE DEBUG MODE OFF
+===============================
+
+File: src/main.js (Line 440-455)
+
+    else {
+        // Restore Default Lighting
+        sunLight.intensity = DEFAULT_SUNLIGHT;
+        ambientLight.intensity = DEFAULT_AMBIENT;
+        scene.fog.density = DEFAULT_FOG;
+        flashlight.intensity = 150;
+        if(gameState !== "freeroam") glitchPass.enabled = true;
+        else glitchPass.enabled = false;
+        
+        // RESTORE ORIGINAL MATERIAL
+        collisionSystem.collidableMeshList.forEach(mesh => {
+            if(mesh.userData.originalMaterial) {
+                mesh.material = mesh.userData.originalMaterial;
+            }
+        });
+    }
+
+YANG TERJADI:
+1. Lighting dikembalikan ke setting freeroam normal
+2. Fog, flashlight, glitch restored
+3. LOOP semua collision mesh → ganti material kembali ke originalMaterial
+
+VISUAL DIAGRAM:
+
+    [NORMAL MODE]                [DEBUG MODE]
+    mesh.material                mesh.material
+         ↓                            ↓
+    originalMaterial  ←─ TOGGLE → debugMaterial
+    (MeshStandard)                (MeshBasic Wireframe)
+    - Tekstur                     - Color coded
+    - Lighting                    - Wireframe: true
+    - Normal map                  - Transparent
+                                  - Opacity: 0.3
+
+================================================================================
+4. MENGAPA WIREFRAME EXACT SEPERTI BENTUK ASLI
+================================================================================
+
+INI ADALAH PERTANYAAN PENTING! Mari kita bedah secara mendalam.
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ KONSEP FUNDAMENTAL: GEOMETRY vs MATERIAL                                    │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+STRUKTUR 3D MESH:
+
+    class Mesh {
+        geometry    ← DATA VERTICES, FACES, EDGES (BENTUK)
+        material    ← DATA WARNA, TEKSTUR, SHADING (TAMPILAN)
+        position, rotation, scale
+    }
+
+KEY INSIGHT:
+Wireframe TIDAK mengubah geometry, hanya mengubah CARA RENDERING!
+
+CONTOH KONKRET - KUBUS:
+
+GEOMETRY (Tidak Berubah):
+    Vertices (8 titik sudut):
+    - (-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1)
+    - (-1, -1,  1), (1, -1,  1), (1, 1,  1), (-1, 1,  1)
+    
+    Faces (12 triangles):
+    - Front face: 2 triangles
+    - Back face: 2 triangles
+    - Left, Right, Top, Bottom: masing-masing 2 triangles
+    
+    Edges (12 garis):
+    - 4 garis depan, 4 garis belakang, 4 garis penghubung
+
+MATERIAL SOLID (Normal):
+    material = new THREE.MeshStandardMaterial({
+        color: 0xff0000,
+        wireframe: false  ← RENDER FACES (permukaan)
+    })
+    
+    Rendering:
+    - GPU menggambar PERMUKAAN solid
+    - Setiap face di-rasterize menjadi pixels
+    - Lighting calculations applied
+    
+    Hasil: █ (Kubus solid merah)
+
+MATERIAL WIREFRAME (Debug):
+    material = new THREE.MeshBasicMaterial({
+        color: 0xff0000,
+        wireframe: true  ← RENDER EDGES (garis)
+    })
+    
+    Rendering:
+    - GPU hanya menggambar GARIS-GARIS edge
+    - Tidak ada face filling
+    - No lighting calculations needed
+    
+    Hasil: ▢ (Kerangka kubus, hanya garis)
+
+KESIMPULAN:
+Wireframe "exact" karena menggunakan GEOMETRY YANG SAMA!
+Yang berubah hanya instruksi rendering: "gambar face" vs "gambar edge"
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ BUKTI KODE: MATERIAL SWAP TIDAK UBAH GEOMETRY                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    // Object yang sama
+    const mesh = scene.getObjectByName("Wall_01");
+    
+    console.log(mesh.geometry.attributes.position.count); 
+    // Output: 1248 vertices
+    
+    // SWAP KE WIREFRAME
+    mesh.material = wireframeMaterial;
+    
+    console.log(mesh.geometry.attributes.position.count);
+    // Output: MASIH 1248 vertices! (TIDAK BERUBAH)
+    
+    // Geometry reference tetap sama
+    console.log(mesh.geometry === oldGeometry); 
+    // Output: true
+
+PROOF:
+- Geometry object tidak pernah di-replace
+- Hanya property material.wireframe yang berbeda
+- Vertices, faces, edges identik 100%
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ BAGAIMANA GPU RENDER WIREFRAME                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+PROSES RENDERING NORMAL (wireframe: false):
+
+    1. Vertex Shader: Transform vertices ke screen space
+    2. Rasterization: Fill faces dengan pixels
+    3. Fragment Shader: Calculate color per pixel (lighting, texture)
+    4. Output: Solid surface
+
+PROSES RENDERING WIREFRAME (wireframe: true):
+
+    1. Vertex Shader: Transform vertices ke screen space
+    2. Edge Detection: Identify edges dari faces
+    3. Line Drawing: Draw lines between vertices
+    4. Output: Garis edge (skip face filling)
+
+PSEUDOCODE GPU LOGIC:
+
+    if (material.wireframe) {
+        // MODE WIREFRAME
+        for each triangle in geometry:
+            draw_line(vertex1, vertex2);
+            draw_line(vertex2, vertex3);
+            draw_line(vertex3, vertex1);
+    } 
+    else {
+        // MODE SOLID
+        for each triangle in geometry:
+            fill_triangle(vertex1, vertex2, vertex3);
+    }
+
+KESIMPULAN:
+Edge yang digambar adalah edge ASLI dari geometry.
+Tidak ada "fake edge" atau "approximation".
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ CONTOH VISUAL: SPRINGTRAP BODY COLLISION                                    │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+OBJECT: Springtrap → Object_8 (Body mesh)
+
+GEOMETRY (dari file GLTF):
+- 3,542 vertices
+- 5,214 triangles
+- Bentuk kompleks mengikuti anatomi Springtrap
+
+SAAT LOADING:
+
+File: src/Springtrap_walking.js (Line 57-66)
+
+    if (child.name === "Object_8") {
+        bodyMesh = child; // Save reference
+        
+        // Buat debug material
+        child.userData.debugMaterial = new THREE.MeshBasicMaterial({ 
+            color: 0xff0000, 
+            wireframe: true,
+            transparent: true,
+            opacity: 0.5
+        });
+    }
+
+SAAT DEBUG MODE ON:
+
+    // Material di-swap
+    bodyMesh.material = bodyMesh.userData.debugMaterial;
+    
+    // Geometry TIDAK berubah
+    bodyMesh.geometry → MASIH 3,542 vertices asli dari GLTF
+    
+    // Rendering berubah
+    Dari: Solid mesh dengan texture
+    Ke:   Wireframe merah semi-transparan
+
+HASIL:
+Wireframe menampilkan EXACT shape Springtrap karena:
+1. Geometry sama (vertices & faces tidak berubah)
+2. Hanya instruksi GPU berbeda (draw edge vs draw face)
+
+================================================================================
+5. IMPLEMENTASI DETAIL
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ A. CLONE MATERIAL ASLI                                                      │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+MENGAPA PERLU CLONE?
+
+File: src/main.js (Line 169)
+
+    child.userData.originalMaterial = child.material.clone();
+
+TANPA CLONE:
+    // ❌ BAD
+    child.userData.originalMaterial = child.material; 
+    // Ini hanya copy REFERENCE, bukan data!
+    
+    // Saat kita ubah:
+    child.material.wireframe = true;
+    
+    // originalMaterial juga berubah karena pointing ke object yang sama!
+    console.log(child.userData.originalMaterial.wireframe); 
+    // Output: true (BROKEN!)
+
+DENGAN CLONE:
+    // ✅ GOOD
+    child.userData.originalMaterial = child.material.clone();
+    // Ini copy DATA, bukan reference
+    
+    // Saat kita ubah:
+    child.material.wireframe = true;
+    
+    // originalMaterial TIDAK berubah (data terpisah)
+    console.log(child.userData.originalMaterial.wireframe);
+    // Output: false (CORRECT!)
+
+ANALOGI:
+- Tanpa clone: Memberikan alamat rumah (orang lain bisa ubah rumahmu)
+- Dengan clone: Memberikan foto rumah (orang lain ubah foto, rumah asli aman)
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ B. MEMBUAT DEBUG MATERIAL                                                   │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+File: src/main.js (Line 195)
+
+    child.userData.debugMaterial = new THREE.MeshBasicMaterial({ 
+        color: debugColor,      // Color-coded by type
+        wireframe: true,        // KUNCI: Enable wireframe
+        transparent: true,      // Allow opacity
+        opacity: 0.3            // 30% visible
+    });
+
+PENJELASAN PARAMETER:
+
+1. color: debugColor
+   Variable debugColor ditentukan berdasarkan tipe collision:
+   
+   Line 177-191:
+       if (combinedName.includes("COL_FLOOR")) {
+           debugColor = 0x00ff00; // HIJAU
+       } 
+       else if (combinedName.includes("COL_WALL")) {
+           debugColor = 0xff0000; // MERAH
+       }
+       else if (combinedName.includes("COL_ROOF")) {
+           debugColor = 0x800080; // UNGU
+       }
+       // dll...
+
+2. wireframe: true
+   INI ADALAH KUNCI dari wireframe rendering!
+   GPU akan render edge, bukan faces.
+
+3. transparent: true
+   Tanpa ini, opacity tidak akan bekerja.
+   Material harus explicitly enable transparent blending.
+
+4. opacity: 0.3
+   - Nilai 0.0 - 1.0
+   - 0.3 = 30% opacity
+   - Ini membuat wireframe "see-through"
+   
+   MENGAPA SEMI-TRANSPARAN?
+   - Agar bisa melihat object lain di belakang
+   - Useful saat object overlapping
+   - Tidak menghalangi view ke area lain
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ C. MATERIAL SWAPPING LOGIC                                                  │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+TOGGLE DEBUG ON:
+
+File: src/main.js (Line 434-438)
+
+    collisionSystem.collidableMeshList.forEach(mesh => {
+        if(mesh.userData.debugMaterial) {
+            mesh.material = mesh.userData.debugMaterial;
+        }
+    });
+
+BREAKDOWN:
+1. Loop semua mesh di collidableMeshList
+2. Check apakah mesh punya debugMaterial
+   (Hanya collision object yang punya)
+3. Jika ada, swap mesh.material ke debugMaterial
+
+TOGGLE DEBUG OFF:
+
+File: src/main.js (Line 450-454)
+
+    collisionSystem.collidableMeshList.forEach(mesh => {
+        if(mesh.userData.originalMaterial) {
+            mesh.material = mesh.userData.originalMaterial;
+        }
+    });
+
+BREAKDOWN:
+1. Loop semua collision mesh
+2. Check apakah ada originalMaterial tersimpan
+3. Restore mesh.material ke originalMaterial
+
+SAFETY CHECK:
+Kedua loop menggunakan if-check untuk menghindari error:
+- Jika mesh tidak punya debugMaterial → skip
+- Jika mesh tidak punya originalMaterial → skip
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ D. LIGHTING ADJUSTMENTS                                                     │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+MENGAPA PERLU UBAH LIGHTING?
+
+DEBUG MODE ON - TERANG:
+
+File: src/main.js (Line 427-430)
+
+    sunLight.intensity = 1.0;       // Bright sunlight
+    ambientLight.intensity = 2.0;   // Strong ambient
+    scene.fog.density = 0;          // No fog
+    flashlight.intensity = 0;       // Off (tidak perlu)
+
+ALASAN:
+- Wireframe tipis, butuh lighting terang agar terlihat
+- Fog membuat jarak pandang terbatas → disable
+- Flashlight tidak perlu (scene sudah terang)
+- MeshBasicMaterial tidak terpengaruh lighting, tapi environment lighting
+  tetap membantu visibility overall scene
+
+DEBUG MODE OFF - NORMAL:
+
+File: src/main.js (Line 442-445)
+
+    sunLight.intensity = DEFAULT_SUNLIGHT;      // Restore
+    ambientLight.intensity = DEFAULT_AMBIENT;   // Restore
+    scene.fog.density = DEFAULT_FOG;            // Restore
+    flashlight.intensity = 150;                 // Restore
+
+RESTORE ke setting freeroam asli untuk experience normal.
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ E. POST-PROCESSING ADJUSTMENTS                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+File: src/main.js (Line 431, 446-447)
+
+    // Debug ON
+    glitchPass.enabled = false;
+    
+    // Debug OFF
+    if(gameState !== "freeroam") glitchPass.enabled = true;
+    else glitchPass.enabled = false;
+
+ALASAN DISABLE GLITCH:
+- Glitch effect menghalangi visibility wireframe
+- Debug mode untuk clarity, bukan aesthetics
+- Glitch hanya untuk cinematic/CCTV mode
+
+================================================================================
+6. COLOR CODING SYSTEM
+================================================================================
+
+COLOR SCHEME COLLISION TYPES:
+
+File: src/main.js (Line 177-191)
+
+┌──────────────────┬────────────┬─────────────────────────────────────────────┐
+│ TYPE             │ HEX COLOR  │ VISUAL                                      │
+├──────────────────┼────────────┼─────────────────────────────────────────────┤
+│ FLOOR            │ 0x00ff00   │ HIJAU (Green) - Lantai yang bisa dipijak    │
+│ WALL             │ 0xff0000   │ MERAH (Red) - Dinding solid                 │
+│ CEILING/ROOF     │ 0x800080   │ UNGU (Purple) - Atap/ceiling                │
+│ VENT/CABLE       │ 0xffa500   │ ORANGE - Ventilasi & kabel                  │
+│ OBSTACLE         │ 0xffff00   │ KUNING (Yellow) - Furniture/arcade          │
+│ GENERIC OBJECT   │ 0x0000ff   │ BIRU (Blue) - Object generic                │
+└──────────────────┴────────────┴─────────────────────────────────────────────┘
+
+IMPLEMENTASI:
+
+    let debugColor = 0xff0000; // Default merah
+    
+    if (combinedName.includes("COL_FLOOR") || 
+        combinedName.includes("COL_MAIN_STRUCTURE") || 
+        combinedName.includes("FLOOR")) {
+        isSolid = true; 
+        debugColor = 0x00ff00; // Hijau
+    } 
+    else if (combinedName.includes("COL_ROOF") || 
+             combinedName.includes("CEILING")) {
+        isSolid = true; 
+        debugColor = 0x800080; // Ungu
+    } 
+    else if (combinedName.includes("COL_VENT") || 
+             combinedName.includes("COL_CABLE")) {
+        isSolid = true; 
+        debugColor = 0xffa500; // Orange
+    } 
+    else if (combinedName.includes("COL_WALL") || 
+             combinedName.includes("COL_DOOR") || 
+             combinedName.includes("COL_FRAME") || 
+             combinedName.includes("WALL")) {
+        isSolid = true; 
+        debugColor = 0xff0000; // Merah
+    } 
+    else if (OBSTACLE_KEYWORDS.some(key => combinedName.includes(key))) {
+        isSolid = true; 
+        debugColor = 0xffff00; // Kuning
+    } 
+    else if (nameUpper.includes("OBJECT") || 
+             nameUpper.includes("CUBE")) {
+        isSolid = true; 
+        debugColor = 0x0000ff; // Biru
+    }
+
+KEUNTUNGAN COLOR CODING:
+✅ Quick identification tipe collision
+✅ Spot anomalies (misalnya wall berwarna hijau = salah naming)
+✅ Useful untuk debugging dan presentasi
+✅ Visual clarity saat banyak object overlapping
+
+================================================================================
+7. INTEGRASI DENGAN COLLISION SYSTEM
+================================================================================
+
+DEBUG VISUALIZATION: ARROWS + WIREFRAME
+
+ARROWS (Raycasting):
+- Menunjukkan arah dan panjang ray
+- Warna berbeda untuk fungsi berbeda
+
+WIREFRAMES (Collision Bounds):
+- Menunjukkan object yang bisa di-collide
+- Color-coded by type
+
+File: src/Collision.js (Line 28-31)
+
+    setDebug(isActive) {
+        this.debugMode = isActive;
+        this.arrows.forEach(a => a.visible = isActive);
+    }
+
+COMBINED EFFECT:
+
+    [DEBUG MODE ON]
+    
+    1. Wireframe menunjukkan OBJECT yang collidable
+    2. Arrows menunjukkan RAY yang melakukan collision check
+    3. Jika arrow mengenai wireframe = collision detected!
+    
+    Visual:
+        Player Position
+            |
+            | (Red Arrow - Forward Ray)
+            |
+            ↓
+        ═══════ (Red Wireframe Wall)
+        COLLISION!
+
+WORKFLOW DEBUG:
+1. Aktifkan debug mode (V)
+2. Lihat wireframe collision bounds
+3. Lihat arrows raycast
+4. Walk around untuk test collision
+5. Verify: arrow hits wireframe → player stops
+
+================================================================================
+8. PERBANDINGAN MATERIAL TYPES
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ MeshBasicMaterial (Dipakai untuk Wireframe Debug)                          │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+CHARACTERISTICS:
+✅ Tidak terpengaruh lighting
+✅ Warna flat/solid
+✅ Sangat performant (no lighting calculations)
+✅ Cocok untuk wireframe debug
+
+CODE:
+    new THREE.MeshBasicMaterial({ 
+        color: 0xff0000, 
+        wireframe: true 
+    })
+
+KELEBIHAN UNTUK DEBUG:
+- Selalu terlihat jelas (tidak gelap di area tanpa cahaya)
+- Performa optimal (no shader overhead)
+- Consistent visibility
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ MeshStandardMaterial (Dipakai untuk Normal Rendering)                      │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+CHARACTERISTICS:
+- PBR (Physically Based Rendering)
+- Realistic lighting response
+- Support textures, normal maps, roughness, metalness
+- Performance intensive
+
+CODE:
+    new THREE.MeshStandardMaterial({
+        map: textureMap,
+        normalMap: normalMap,
+        roughness: 0.8,
+        metalness: 0.2
+    })
+
+KELEBIHAN UNTUK NORMAL:
+- Realistic visuals
+- Proper light interaction
+- Industry standard for 3D games
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ PERBANDINGAN SIDE-BY-SIDE                                                   │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────┬─────────────────────┬──────────────────────────────────┐
+│ PROPERTY         │ MeshBasicMaterial   │ MeshStandardMaterial             │
+├──────────────────┼─────────────────────┼──────────────────────────────────┤
+│ Lighting         │ No (unlit)          │ Yes (PBR)                        │
+│ Textures         │ Basic only          │ Full support (albedo, normal)    │
+│ Performance      │ Very fast           │ Moderate (shader intensive)      │
+│ Use Case         │ Debug, UI, effects  │ Game assets, realism             │
+│ Wireframe        │ Perfect clarity     │ Not recommended                  │
+│ Transparency     │ Supported           │ Supported                        │
+│ Shadows          │ No cast/receive     │ Full cast/receive                │
+└──────────────────┴─────────────────────┴──────────────────────────────────┘
+
+================================================================================
+9. FAQ DOSEN
+================================================================================
+
+Q1: Mengapa wireframe exact seperti bentuk asli object?
+A: Karena wireframe TIDAK mengubah geometry, hanya cara rendering!
+   
+   - Geometry (vertices, faces, edges) TETAP SAMA
+   - Material property wireframe: true hanya mengubah GPU instruction
+   - GPU render edge (garis) instead of faces (permukaan)
+   - Edge yang dirender adalah edge ASLI dari geometry
+   
+   Analogi: Foto hitam-putih vs foto berwarna.
+   Subjek fotonya sama, hanya cara penggambarannya berbeda.
+
+Q2: Bagaimana wireframe tahu dimana edge-nya?
+A: Three.js otomatis mendeteksi edge dari geometry triangles.
+   
+   Setiap triangle punya 3 edge:
+       Triangle(v1, v2, v3) → Edge(v1-v2), Edge(v2-v3), Edge(v3-v1)
+   
+   GPU loop semua triangles dan draw line untuk setiap edge.
+
+Q3: Kenapa pakai MeshBasicMaterial untuk wireframe, bukan MeshStandardMaterial?
+A: Karena MeshBasicMaterial:
+   ✅ Unlit (tidak terpengaruh lighting) → selalu terlihat jelas
+   ✅ Flat color → wireframe lebih clean dan jelas
+   ✅ Performant → no lighting calculations
+   ✅ Consistent → warna sama di semua area (gelap/terang)
+   
+   MeshStandardMaterial untuk wireframe:
+   ❌ Bisa gelap di area tanpa cahaya
+   ❌ Overhead lighting calculation (tidak perlu)
+   ❌ Kurang jelas dibanding flat color
+
+Q4: Apa fungsi opacity: 0.3 di debug material?
+A: Membuat wireframe semi-transparan (30% opacity).
+   
+   Keuntungan:
+   - Bisa melihat object di belakang wireframe
+   - Useful saat object overlapping/layered
+   - Tidak menghalangi view secara total
+   - Tetap terlihat tapi tidak dominan
+   
+   Perbandingan:
+   - opacity: 1.0 → Solid, menghalangi view
+   - opacity: 0.3 → Semi-transparan, see-through ✓
+   - opacity: 0.0 → Invisible, tidak terlihat
+
+Q5: Kenapa perlu clone material asli?
+A: Karena JavaScript pass objects by REFERENCE.
+   
+   Tanpa clone:
+       child.userData.originalMaterial = child.material;
+       // Hanya copy reference (pointer), bukan data
+       
+       child.material.wireframe = true;
+       // originalMaterial juga berubah! (BROKEN)
+   
+   Dengan clone:
+       child.userData.originalMaterial = child.material.clone();
+       // Copy DATA, bukan reference
+       
+       child.material.wireframe = true;
+       // originalMaterial TIDAK berubah (CORRECT)
+
+Q6: Bagaimana cara menambah color coding baru?
+A: Tambahkan kondisi di collision registration logic:
+   
+   File: src/main.js (Line 175-196)
+   
+       else if (combinedName.includes("NEW_TYPE")) {
+           isSolid = true;
+           debugColor = 0xaabbcc; // Warna custom
+       }
+
+Q7: Apakah wireframe render semua edge atau hanya visible edge?
+A: Semua edge, termasuk yang "hidden" (backface).
+   
+   Ini karena wireframe render mode draw semua triangle edges,
+   regardless of viewport culling.
+   
+   Jika ingin hanya visible edge, perlu custom edge detection algorithm
+   (lebih kompleks, tidak built-in THREE.js).
+
+Q8: Kenapa lighting masih diubah padahal MeshBasicMaterial unlit?
+A: Untuk visibility KESELURUHAN scene, bukan hanya wireframe.
+   
+   - MeshBasicMaterial memang unlit (wireframe selalu terlihat)
+   - TAPI scene environment lighting tetap affect visibility overall
+   - Background objects, atmosphere, fog affect visual clarity
+   - Bright ambient light membuat scene lebih jelas secara keseluruhan
+
+Q9: Apa perbedaan userData.originalMaterial vs mesh.material?
+A: 
+   mesh.material → ACTIVE material (sedang dipakai untuk rendering)
+   userData.originalMaterial → BACKUP material (tersimpan untuk restore)
+   
+   Flow:
+   1. Load: mesh.material = MeshStandard
+             userData.originalMaterial = MeshStandard.clone()
+   
+   2. Debug ON: mesh.material = debugMaterial (swap aktif)
+                userData.originalMaterial = tetap MeshStandard (backup aman)
+   
+   3. Debug OFF: mesh.material = userData.originalMaterial (restore)
+
+Q10: Apakah semua object di scene punya wireframe?
+A: TIDAK. Hanya collision objects yang punya debugMaterial.
+    
+    File: src/main.js (Line 193-196)
+    
+        if (isSolid) {  // Hanya jika collidable
+            collisionSystem.add(child);
+            child.userData.debugMaterial = new THREE.MeshBasicMaterial({...});
+        }
+    
+    Non-collision objects (dekorasi, effects, dll) tidak punya wireframe.
+
+Q11: Bagaimana cara kerja transparent: true dan opacity?
+A: 
+    transparent: true → Enable alpha blending di GPU
+    opacity: 0.0-1.0 → Set alpha value
+    
+    Tanpa transparent: true, opacity diabaikan!
+    
+    GPU logic:
+        if (material.transparent) {
+            finalColor.a = material.opacity; // Use alpha
+            blend(finalColor, backgroundColor); // Alpha blend
+        } else {
+            finalColor.a = 1.0; // Force opaque
+        }
+
+Q12: Kenapa debug mode toggle semua collision mesh sekaligus?
+A: Untuk consistency dan clarity.
+    
+    Jika partial toggle:
+    - Confusing (some wireframe, some not)
+    - Tidak jelas mana yang collidable
+    
+    Toggle all:
+    - Clear visualization semua collision bounds
+    - Easy to verify coverage
+    - Consistent experience
+
+Q13: Apakah wireframe affect performance?
+A: Slightly faster daripada solid rendering!
+    
+    Wireframe:
+    - Hanya draw lines (GPU line primitive)
+    - No texture sampling
+    - No complex shading
+    
+    Solid:
+    - Rasterize faces (more pixels)
+    - Texture sampling
+    - Lighting calculations
+    
+    Tapi perbedaan minimal untuk scene size normal.
+
+Q14: Bagaimana wireframe bekerja dengan animated objects (Springtrap)?
+A: Wireframe follow animasi karena geometry vertices ter-update.
+    
+    Animation system:
+    1. Update skeleton bones
+    2. Skin vertices deform (vertex positions change)
+    3. Renderer draw wireframe using NEW vertex positions
+    
+    Hasil: Wireframe "mengikuti" gerakan animasi secara real-time.
+
+Q15: Apakah bisa wireframe tanpa debug mode (selektif per object)?
+A: Ya, bisa manual:
+    
+    // Aktivkan wireframe specific object
+    const wall = scene.getObjectByName("Wall_01");
+    wall.material.wireframe = true;
+    
+    Tapi debug mode lebih convenient untuk toggle semua sekaligus.
+
+================================================================================
+                                  PENUTUP
+================================================================================
+
+SUMMARY WIREFRAME DEBUG SYSTEM:
+
+1. KONSEP INTI:
+   - Wireframe = Render edge instead of faces
+   - Geometry TIDAK BERUBAH, hanya cara rendering
+   - Material switching: originalMaterial ↔ debugMaterial
+
+2. DUAL MATERIAL SYSTEM:
+   - originalMaterial: Clone saat loading (MeshStandard)
+   - debugMaterial: MeshBasic wireframe color-coded
+   - Toggle via mesh.material assignment
+
+3. IMPLEMENTASI:
+   - Clone material asli (preserve)
+   - Create debug material (wireframe + color + transparency)
+   - Switch on toggle
+   - Adjust lighting untuk visibility
+
+4. COLOR CODING:
+   - Hijau: Floor
+   - Merah: Wall
+   - Ungu: Ceiling
+   - Kuning: Obstacle
+   - Biru: Generic
+   - Orange: Vent/Cable
+
+5. INTEGRASI:
+   - Works dengan collision system
+   - Visual arrows + wireframe bounds
+   - Debug entire collision coverage
+
+KARAKTERISTIK PENTING:
+✅ Exact shape karena geometry sama
+✅ MeshBasicMaterial untuk clarity (unlit)
+✅ Semi-transparent untuk see-through
+✅ Color-coded untuk quick identification
+✅ Toggle-able via single keypress (V)
+
+REFERENSI FILE:
+- src/main.js (Line 163-196) - Material setup
+- src/main.js (Line 418-456) - Toggle debug mode
+- src/Collision.js (Line 28-31) - Arrow debug
+- src/Springtrap_walking.js (Line 57-66) - Animated object debug
+
+KONTRIBUTOR:
+Tim FNAF3_Grafkom - Five Nights at Freddy's 3 Recreation Project
+
+================================================================================
+                               END OF DOCUMENT
+================================================================================

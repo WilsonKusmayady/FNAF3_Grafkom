@@ -1,0 +1,961 @@
+================================================================================
+                    COLLISION DETECTION SYSTEM - FNAF3 GRAFKOM
+                          DOKUMENTASI LENGKAP UNTUK PRESENTASI
+================================================================================
+
+DAFTAR ISI:
+1. Pengenalan Collision Detection
+2. Konsep Dasar Raycasting
+3. Arsitektur Sistem Collision
+4. Implementasi Detail
+5. Integrasi dengan Game Loop
+6. Debug Mode & Visualisasi
+7. Optimisasi & Best Practices
+8. FAQ Dosen
+
+================================================================================
+1. PENGENALAN COLLISION DETECTION
+================================================================================
+
+DEFINISI:
+Collision Detection adalah metode untuk mendeteksi apakah dua atau lebih objek
+dalam ruang 3D saling bersentuhan atau bertabrakan. Dalam game ini, collision
+detection digunakan untuk:
+- Mencegah player menembus tembok
+- Mendeteksi lantai agar player bisa berjalan
+- Mendeteksi atap agar player tidak bisa terbang menembus ceiling
+- Memberikan gameplay yang realistis
+
+MENGAPA PENTING?
+Tanpa collision detection:
+- Player bisa berjalan menembus dinding
+- Player akan jatuh menembus lantai
+- Game menjadi tidak playable
+- Tidak ada sense of physicality
+
+METODE YANG DIGUNAKAN:
+Project ini menggunakan RAYCASTING - metode yang menembakkan "sinar" dari
+player ke berbagai arah untuk mendeteksi objek di sekitarnya.
+
+================================================================================
+2. KONSEP DASAR RAYCASTING
+================================================================================
+
+APA ITU RAYCASTING?
+Raycasting adalah teknik menembakkan sinar (ray) dari titik asal (origin) ke
+arah tertentu (direction) untuk mencari intersection (perpotongan) dengan objek.
+
+ANALOGI SEDERHANA:
+Seperti senter yang menyorotkan cahaya. Jika ada tembok, cahaya akan mengenai
+tembok tersebut. Kita bisa tahu:
+- Apakah ada tembok? (ada intersection atau tidak)
+- Seberapa jauh tembok? (distance dari intersection)
+- Dimana persis tembok? (koordinat intersection point)
+
+KOMPONEN RAYCASTING:
+1. Origin Point    : Titik awal sinar (posisi player)
+2. Direction Vector: Arah kemana sinar ditembakkan
+3. Raycaster       : Object THREE.js yang melakukan casting
+4. Intersection    : Hasil tabrakan dengan objek (jika ada)
+
+RUMUS MATEMATIKA:
+Ray = Origin + (Direction × Distance)
+
+Dimana:
+- Origin: Vector3(x, y, z) posisi player
+- Direction: Vector3 yang normalized (panjang = 1)
+- Distance: seberapa jauh ray mencapai
+
+CONTOH PENGGUNAAN DI THREE.JS:
+
+    const raycaster = new THREE.Raycaster();
+    const origin = new THREE.Vector3(0, 0, 0);      // Posisi player
+    const direction = new THREE.Vector3(0, 0, -1);  // Ke depan (Z negatif)
+    
+    raycaster.set(origin, direction);
+    const intersections = raycaster.intersectObjects(objectList, true);
+    
+    if (intersections.length > 0) {
+        console.log("Ada objek di depan!");
+        console.log("Jarak:", intersections[0].distance);
+    }
+
+================================================================================
+3. ARSITEKTUR SISTEM COLLISION
+================================================================================
+
+STRUKTUR CLASS CollisionSystem:
+
+File: src/Collision.js
+
+    export class CollisionSystem {
+        constructor(scene) {
+            this.scene = scene;
+            this.raycaster = new THREE.Raycaster();
+            this.downRaycaster = new THREE.Raycaster();
+            this.upRaycaster = new THREE.Raycaster();
+            this.collidableMeshList = []; 
+            this.debugMode = false;
+            this.arrows = [];
+        }
+    }
+
+PENJELASAN KOMPONEN:
+
+1. scene
+   - Reference ke THREE.Scene utama
+   - Digunakan untuk menambahkan debug arrows
+
+2. raycaster, downRaycaster, upRaycaster
+   - 3 raycaster berbeda untuk 3 fungsi berbeda:
+     * raycaster: Deteksi HORIZONTAL (tembok kiri/kanan/depan/belakang)
+     * downRaycaster: Deteksi VERTIKAL bawah (lantai)
+     * upRaycaster: Deteksi VERTIKAL atas (atap/ceiling)
+   
+   ALASAN MENGGUNAKAN 3 RAYCASTER TERPISAH:
+   - Setiap raycaster punya konfigurasi berbeda (jarak, arah)
+   - Lebih efisien daripada reset 1 raycaster berkali-kali
+   - Code lebih readable dan maintainable
+
+3. collidableMeshList[]
+   - Array berisi semua mesh yang bisa di-collide
+   - Hanya mesh yang terdaftar di sini yang akan terdeteksi
+   - Contoh: tembok, lantai, furniture, tapi BUKAN dekorasi/efek
+
+4. debugMode & arrows[]
+   - Mode visual untuk melihat ray secara real-time
+   - arrows[] berisi 5 ArrowHelper:
+     * arrows[0-2]: Ray horizontal (tengah, kanan, kiri) - MERAH/KUNING
+     * arrows[3]: Ray vertikal bawah - HIJAU
+     * arrows[4]: Ray vertikal atas - BIRU
+
+METODE UTAMA:
+1. add(mesh) - Mendaftarkan objek sebagai collidable
+2. checkWall(origin, direction) - Cek tembok horizontal
+3. getGroundHeight(origin) - Dapatkan tinggi lantai
+4. checkCeiling(origin) - Cek atap di atas
+5. setDebug(isActive) - Toggle debug visualization
+
+================================================================================
+4. IMPLEMENTASI DETAIL
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ A. REGISTRASI OBJEK COLLISION                                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+LANGKAH 1: Membuat Instance CollisionSystem
+
+File: src/main.js (Line 34)
+
+    const collisionSystem = new CollisionSystem(new THREE.Scene());
+
+LANGKAH 2: Set Scene Reference
+
+File: src/main.js (Line 75-76)
+
+    collisionSystem.scene = scene;
+    collisionSystem.arrows.forEach(a => scene.add(a));
+
+LANGKAH 3: Mendaftarkan Objek saat Load Map
+
+File: src/main.js (Line 175-196)
+
+    // --- Map Collision ---
+    let isSolid = false;
+    let debugColor = 0xff0000;
+
+    if (combinedName.includes("COL_FLOOR") || 
+        combinedName.includes("COL_MAIN_STRUCTURE") || 
+        combinedName.includes("FLOOR")) {
+        isSolid = true; 
+        debugColor = 0x00ff00; // Hijau untuk lantai
+    } 
+    else if (combinedName.includes("COL_ROOF") || 
+             combinedName.includes("CEILING")) {
+        isSolid = true; 
+        debugColor = 0x800080; // Ungu untuk atap
+    } 
+    else if (combinedName.includes("COL_WALL") || 
+             combinedName.includes("COL_DOOR") || 
+             combinedName.includes("COL_FRAME") || 
+             combinedName.includes("WALL")) {
+        isSolid = true; 
+        debugColor = 0xff0000; // Merah untuk dinding
+    } 
+    else if (OBSTACLE_KEYWORDS.some(key => combinedName.includes(key))) {
+        isSolid = true; 
+        debugColor = 0xffff00; // Kuning untuk obstacle
+    }
+
+    if (isSolid) {
+        collisionSystem.add(child);
+        child.userData.debugMaterial = new THREE.MeshBasicMaterial({ 
+            color: debugColor, 
+            wireframe: true, 
+            transparent: true, 
+            opacity: 0.3 
+        });
+    }
+
+PENJELASAN NAMING CONVENTION:
+- Nama mesh di Blender harus mengandung keyword tertentu
+- "COL_FLOOR" = Lantai yang bisa dipijak
+- "COL_WALL" = Dinding yang tidak bisa ditembus
+- "COL_ROOF" = Atap yang membatasi lompat
+- "ARCADE", "DESK", etc = Furniture/obstacle
+
+MENGAPA PAKAI KEYWORD?
+- Otomatis mendaftarkan collision tanpa manual per-object
+- Mudah di-manage dari Blender (naming saja)
+- Flexible - tinggal tambah keyword baru
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ B. DETEKSI TEMBOK HORIZONTAL (checkWall)                                    │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+TUJUAN: Mencegah player menembus dinding saat bergerak ke arah manapun
+
+File: src/Collision.js (Line 33-60)
+
+    checkWall(originPoint, directionVector) {
+        const rightVec = new THREE.Vector3()
+            .crossVectors(directionVector, new THREE.Vector3(0, 1, 0))
+            .normalize();
+        const shoulderOffset = 0.35; 
+
+        const origins = [
+            originPoint.clone(), // Tengah
+            originPoint.clone().addScaledVector(rightVec, shoulderOffset), // Kanan
+            originPoint.clone().addScaledVector(rightVec, -shoulderOffset) // Kiri
+        ];
+
+        for (let i = 0; i < 3; i++) {
+            this.raycaster.set(origins[i], directionVector);
+            
+            if (this.debugMode) {
+                this.arrows[i].position.copy(origins[i]);
+                this.arrows[i].setDirection(directionVector);
+                this.arrows[i].setLength(1.5);
+            }
+
+            const intersections = this.raycaster.intersectObjects(
+                this.collidableMeshList, true
+            );
+            
+            // Jarak deteksi tembok = 1.0 meter
+            if (intersections.length > 0 && intersections[0].distance < 1.0) {
+                return true; // ADA TEMBOK!
+            }
+        }
+        return false; // AMAN, TIDAK ADA TEMBOK
+    }
+
+PENJELASAN STEP-BY-STEP:
+
+1. Hitung Vector Kanan (rightVec):
+   crossVectors(directionVector, UP) = vector perpendicular ke kanan
+   
+   Contoh: Jika player menghadap NORTH (0, 0, -1):
+   - rightVec = EAST (1, 0, 0)
+   - Jika menghadap EAST (1, 0, 0):
+   - rightVec = SOUTH (0, 0, 1)
+
+2. Buat 3 Origin Points:
+   - origins[0]: Di tengah badan player
+   - origins[1]: Di bahu KANAN (offset +0.35m)
+   - origins[2]: Di bahu KIRI (offset -0.35m)
+   
+   ALASAN MENGGUNAKAN 3 RAY:
+   Bayangkan player berjalan menyerempet sudut tembok:
+   
+        [ Player ]
+            |  \
+            |   \  <- Ray kanan mendeteksi tembok
+            |    X (COLLISION!)
+       =====|=====  <- Tembok
+   
+   Jika hanya pakai 1 ray di tengah, player bisa "nyangkut" di sudut!
+
+3. Loop 3 Ray:
+   Untuk setiap origin point:
+   - Set raycaster position & direction
+   - Jika debug mode: update arrow visual
+   - Cek intersection dengan semua collidable mesh
+   - Jika ada intersection dalam jarak < 1.0 meter: RETURN TRUE
+
+4. Return Value:
+   - TRUE = Ada tembok, JANGAN gerakkan player
+   - FALSE = Aman, boleh gerak
+
+PENGGUNAAN DI GAME LOOP:
+
+File: src/main.js (Line 758-766)
+
+    if (intendedMove.length() > 0) {
+        const moveDirNorm = intendedMove.clone().normalize();
+        
+        if (!collisionSystem.checkWall(camera.position, moveDirNorm)) {
+            // AMAN! Gerakkan player
+            controls.moveRight(-velocity.x * delta);
+            controls.moveForward(-velocity.z * delta);
+        } else {
+            // ADA TEMBOK! Stop velocity
+            velocity.x = 0; 
+            velocity.z = 0;
+        }
+    }
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ C. DETEKSI LANTAI (getGroundHeight)                                         │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+TUJUAN: Mendeteksi ketinggian lantai di bawah player agar bisa berdiri
+
+File: src/Collision.js (Line 62-93)
+
+    getGroundHeight(originPoint) {
+        const startPoint = new THREE.Vector3(
+            originPoint.x, 
+            originPoint.y - 1.5, 
+            originPoint.z
+        );
+        
+        this.downRaycaster.set(startPoint, new THREE.Vector3(0, -1, 0));
+
+        // Perpanjang jarak deteksi ke bawah
+        // Agar kalau lari menuruni tangga, kaki tetap "mencapai" lantai
+        this.downRaycaster.far = 3.5; 
+
+        if (this.debugMode) {
+            this.arrows[3].position.copy(startPoint);
+            this.arrows[3].setDirection(new THREE.Vector3(0, -1, 0));
+            this.arrows[3].setLength(2.5); 
+        }
+        
+        const intersections = this.downRaycaster.intersectObjects(
+            this.collidableMeshList, true
+        );
+
+        if (intersections.length > 0) {
+            const hit = intersections[0];
+            
+            // Filter Normal Vector (Agar tidak memanjat dinding vertikal)
+            if (hit.face && hit.face.normal.y > 0.5) {
+                return {
+                    point: hit.point,
+                    distance: hit.distance, 
+                    object: hit.object
+                };
+            }
+        }
+        return null; // Tidak ada lantai!
+    }
+
+PENJELASAN STEP-BY-STEP:
+
+1. Start Point = 1.5m di BAWAH posisi player
+   ALASAN: Player origin ada di "mata", bukan di "kaki"
+   Jadi kita tembakkan ray dari sekitar "dada" ke bawah
+
+2. Direction = (0, -1, 0) = DOWNWARD (ke bawah)
+
+3. raycaster.far = 3.5
+   Ini adalah JARAK MAKSIMAL ray bisa mencapai
+   
+   ALASAN KENAPA 3.5m?
+   - Jika player lari menurun tangga dengan cepat
+   - Dalam 1 frame, player bisa "melayang" cukup jauh dari lantai
+   - 3.5m cukup untuk menangkap lantai di bawah saat jatuh/lari cepat
+
+4. Normal Check: hit.face.normal.y > 0.5
+   
+   APA ITU FACE NORMAL?
+   Normal adalah vector yang "tegak lurus" terhadap permukaan.
+   
+   Untuk lantai DATAR:
+   - Normal = (0, 1, 0) = Mengarah KE ATAS
+   - normal.y = 1.0 ✓ VALID
+   
+   Untuk dinding VERTIKAL:
+   - Normal = (1, 0, 0) atau (-1, 0, 0)
+   - normal.y = 0.0 ✗ TIDAK VALID
+   
+   Untuk tangga (slope 45°):
+   - Normal = (0, 0.707, 0.707)
+   - normal.y = 0.707 ✓ VALID (bisa dipijak)
+   
+   THRESHOLD 0.5 artinya:
+   - Permukaan dengan kemiringan < 60° = bisa dipijak
+   - Permukaan dengan kemiringan > 60° = terlalu curam (dinding)
+
+5. Return Value:
+   - Object dengan {point, distance, object} jika ada lantai
+   - null jika tidak ada lantai (player di atas void)
+
+PENGGUNAAN DI GAME LOOP:
+
+File: src/main.js (Line 770-778)
+
+    const groundInfo = collisionSystem.getGroundHeight(camera.position);
+    
+    if (groundInfo) {
+        const distFeetToFloor = groundInfo.distance - 1.3; 
+        
+        if (distFeetToFloor <= 0.25 && velocity.y <= 0) {
+            velocity.y = 0;
+            camera.position.y = groundInfo.point.y + PLAYER_HEIGHT; 
+            canJump = true; // Player bisa jump lagi
+        }
+    }
+
+PENJELASAN LOGIKA:
+- groundInfo.distance = jarak dari "start point" ke lantai
+- distFeetToFloor = jarak dari KAKI player ke lantai
+  (dikurangi 1.3 karena startPoint ada di dada, bukan kaki)
+- Jika jarak kaki ke lantai <= 0.25m DAN player sedang turun (velocity.y <= 0):
+  * Stop gravity (velocity.y = 0)
+  * Snap player ke lantai (position.y = ground + PLAYER_HEIGHT)
+  * Enable jump (canJump = true)
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ D. DETEKSI ATAP (checkCeiling)                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+TUJUAN: Mencegah player menembus ceiling saat jump/terbang
+
+File: src/Collision.js (Line 95-112)
+
+    checkCeiling(originPoint) {
+        this.upRaycaster.set(originPoint, new THREE.Vector3(0, 1, 0));
+        
+        if (this.debugMode) {
+            this.arrows[4].position.copy(originPoint);
+            this.arrows[4].setDirection(new THREE.Vector3(0, 1, 0));
+            this.arrows[4].setLength(2.0);
+        }
+
+        const intersections = this.upRaycaster.intersectObjects(
+            this.collidableMeshList, true
+        );
+        
+        // Jika ada atap dalam jarak 1 meter di atas kepala
+        if (intersections.length > 0 && intersections[0].distance < 1.0) {
+            return true; // ADA ATAP!
+        }
+        return false; // TIDAK ADA ATAP
+    }
+
+PENJELASAN STEP-BY-STEP:
+
+1. Origin = posisi player (camera.position)
+2. Direction = (0, 1, 0) = UPWARD (ke atas)
+3. Cek intersection dalam radius 1.0 meter
+
+PENGGUNAAN DI GAME LOOP:
+
+File: src/main.js (Line 768)
+
+    if (velocity.y > 0 && collisionSystem.checkCeiling(camera.position)) {
+        velocity.y = 0; // Stop upward movement
+    }
+
+PENJELASAN:
+- Hanya cek ceiling jika player sedang NAIK (velocity.y > 0)
+- Jika ada ceiling di atas: paksa velocity.y = 0 (stop jumping)
+- Ini mencegah player "nyangkut" di atap saat jump
+
+================================================================================
+5. INTEGRASI DENGAN GAME LOOP
+================================================================================
+
+FLOW COLLISION DALAM ANIMATE LOOP:
+
+File: src/main.js (Line 734-780)
+
+    // 1. APPLY GRAVITY
+    velocity.y -= GRAVITY * delta; 
+
+    // 2. HITUNG MOVEMENT INTENTION
+    const direction = new THREE.Vector3();
+    direction.z = Number(moveForward) - Number(moveBackward);
+    direction.x = Number(moveRight) - Number(moveLeft);
+    direction.normalize();
+
+    const speed = 60.0;
+    if (moveForward || moveBackward) velocity.z -= direction.z * speed * delta;
+    if (moveLeft || moveRight) velocity.x -= direction.x * speed * delta;
+
+    // 3. KONVERSI KE WORLD SPACE
+    const camDir = new THREE.Vector3();
+    camera.getWorldDirection(camDir); 
+    camDir.y = 0; 
+    camDir.normalize();
+    
+    const camRight = new THREE.Vector3();
+    camRight.crossVectors(camDir, new THREE.Vector3(0, 1, 0)).normalize();
+
+    const intendedMove = new THREE.Vector3();
+    intendedMove.addScaledVector(camDir, -velocity.z * delta);
+    intendedMove.addScaledVector(camRight, -velocity.x * delta);
+
+    // 4. CEK COLLISION HORIZONTAL
+    if (intendedMove.length() > 0) {
+        const moveDirNorm = intendedMove.clone().normalize();
+        
+        if (!collisionSystem.checkWall(camera.position, moveDirNorm)) {
+            controls.moveRight(-velocity.x * delta);
+            controls.moveForward(-velocity.z * delta);
+        } else {
+            velocity.x = 0; velocity.z = 0;
+        }
+    }
+
+    // 5. CEK COLLISION CEILING
+    if (velocity.y > 0 && collisionSystem.checkCeiling(camera.position)) {
+        velocity.y = 0; 
+    }
+
+    // 6. CEK COLLISION FLOOR
+    const groundInfo = collisionSystem.getGroundHeight(camera.position);
+    if (groundInfo) {
+        const distFeetToFloor = groundInfo.distance - 1.3; 
+        if (distFeetToFloor <= 0.25 && velocity.y <= 0) {
+            velocity.y = 0;
+            camera.position.y = groundInfo.point.y + PLAYER_HEIGHT; 
+            canJump = true;
+        }
+    }
+
+    // 7. APPLY VERTICAL MOVEMENT
+    camera.position.y += velocity.y * delta;
+
+    // 8. FALLBACK (jika jatuh ke void)
+    if (camera.position.y < -20) { 
+        velocity.y = 0; 
+        camera.position.set(8.0, 3.0, 0.0); 
+    }
+
+URUTAN PENTING:
+1. Gravity → 2. Input → 3. World Transform → 4. Wall Check → 
+5. Ceiling Check → 6. Floor Check → 7. Apply Movement → 8. Fallback
+
+MENGAPA URUTAN INI?
+- Gravity dulu agar velocity.y terupdate
+- Input processing untuk dapat arah movement
+- Wall check SEBELUM move agar tidak masuk tembok
+- Ceiling check saat naik, floor check saat turun
+- Apply movement terakhir setelah semua validasi
+
+================================================================================
+6. DEBUG MODE & VISUALISASI
+================================================================================
+
+CARA MENGAKTIFKAN DEBUG MODE:
+Tekan tombol "V" saat dalam freeroam mode
+
+File: src/main.js (Line 418-456)
+
+    function toggleDebugMode() {
+        isDebugMode = !isDebugMode;
+        console.log("DEBUG:", isDebugMode);
+        
+        // Toggle Debug Arrows
+        collisionSystem.setDebug(isDebugMode);
+
+        if (isDebugMode) {
+            // Mode Terang & Wireframe
+            sunLight.intensity = 1.0; 
+            ambientLight.intensity = 2.0;
+            scene.fog.density = 0;
+            flashlight.intensity = 0;
+            glitchPass.enabled = false;
+            
+            // Tampilkan wireframe collision objects
+            collisionSystem.collidableMeshList.forEach(mesh => {
+                if(mesh.userData.debugMaterial) {
+                    mesh.material = mesh.userData.debugMaterial;
+                }
+            });
+
+        } else {
+            // Restore Default Lighting
+            sunLight.intensity = DEFAULT_SUNLIGHT;
+            ambientLight.intensity = DEFAULT_AMBIENT;
+            scene.fog.density = DEFAULT_FOG;
+            flashlight.intensity = 150;
+            
+            // Restore original materials
+            collisionSystem.collidableMeshList.forEach(mesh => {
+                if(mesh.userData.originalMaterial) {
+                    mesh.material = mesh.userData.originalMaterial;
+                }
+            });
+        }
+    }
+
+APA YANG TERLIHAT DI DEBUG MODE:
+
+1. ARROWS (Raycasting Visualization):
+   - 3 Arrow MERAH/KUNING: Ray horizontal (tengah, kanan, kiri)
+   - 1 Arrow HIJAU: Ray vertikal bawah (deteksi lantai)
+   - 1 Arrow BIRU: Ray vertikal atas (deteksi ceiling)
+
+2. WIREFRAME COLLISION MESHES:
+   - HIJAU (0x00ff00): Lantai
+   - MERAH (0xff0000): Dinding
+   - UNGU (0x800080): Atap/Ceiling
+   - KUNING (0xffff00): Obstacle (furniture)
+   - BIRU (0x0000ff): Generic objects
+
+3. BRIGHT LIGHTING:
+   - Scene menjadi terang agar semua object visible
+   - Fog disabled
+   - Flashlight off (tidak perlu)
+
+MANFAAT DEBUG MODE:
+- Melihat secara visual collision bounds
+- Verify apakah objek sudah terdaftar di collision system
+- Debug masalah player "nyangkut" atau "tembus"
+- Presentasi/demo cara kerja raycasting
+
+COLOR CODING SYSTEM:
+
+File: src/main.js (Line 177-191)
+
+    if (combinedName.includes("COL_FLOOR")) {
+        debugColor = 0x00ff00; // HIJAU
+    } 
+    else if (combinedName.includes("COL_ROOF")) {
+        debugColor = 0x800080; // UNGU
+    } 
+    else if (combinedName.includes("COL_WALL")) {
+        debugColor = 0xff0000; // MERAH
+    } 
+    else if (OBSTACLE_KEYWORDS.some(key => combinedName.includes(key))) {
+        debugColor = 0xffff00; // KUNING
+    }
+
+================================================================================
+7. OPTIMISASI & BEST PRACTICES
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ A. MENGAPA MEMISAHKAN RAYCASTER?                                            │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+ALASAN TEKNIS:
+1. Performance: Tidak perlu reset/reconfigure raycaster setiap frame
+2. Clarity: Code lebih jelas - 1 raycaster untuk 1 purpose
+3. Configuration: Setiap raycaster punya setting berbeda (far, near, dll)
+
+CONTOH:
+    // ❌ BAD: Reset raycaster berkali-kali
+    raycaster.set(origin, forward);
+    raycaster.far = 1.0;
+    checkForward();
+    
+    raycaster.set(origin, down);
+    raycaster.far = 3.5;
+    checkDown();
+    
+    // ✅ GOOD: Dedicated raycasters
+    horizontalRaycaster.set(origin, forward);
+    downRaycaster.set(origin, down);
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ B. MENGAPA 3 RAY UNTUK HORIZONTAL?                                          │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+PROBLEM: Single ray di tengah body
+
+    Player -> |  
+              |  
+         =====   <- Corner
+              
+Player bisa "nyangkut" di corner karena tengah body tidak mendeteksi,
+tapi bahu sudah menabrak.
+
+SOLUTION: 3 rays (tengah + kanan + kiri)
+
+    Player -> | | |
+              | | |
+         =====   <- Corner
+              
+Bahu kanan mendeteksi corner → player berhenti
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ C. FACE NORMAL FILTERING                                                    │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+MENGAPA PERLU?
+
+Tanpa filter normal:
+- Player bisa "berjalan" di dinding vertikal
+- Raycaster down mendeteksi dinding sebagai "lantai"
+
+Dengan filter (normal.y > 0.5):
+- Hanya permukaan yang cukup "horizontal" dihitung sebagai lantai
+- Dinding vertikal (normal.y = 0) tidak terdeteksi sebagai ground
+
+MATH:
+    normal.y = 1.0    → Lantai datar 0° (VALID)
+    normal.y = 0.707  → Slope 45° (VALID)
+    normal.y = 0.5    → Slope 60° (THRESHOLD)
+    normal.y = 0.0    → Dinding 90° (INVALID)
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ D. DISTANCE THRESHOLDS                                                      │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+HORIZONTAL (Wall): 1.0 meter
+- Cukup jauh untuk menghindari "late detection"
+- Tidak terlalu jauh hingga player tidak bisa mendekat
+
+VERTICAL DOWN (Floor): 3.5 meter
+- Player bisa jatuh/lari cepat → perlu jangkauan panjang
+- Menangkap lantai saat descending stairs
+
+VERTICAL UP (Ceiling): 1.0 meter
+- Player tidak perlu deteksi ceiling terlalu jauh
+- 1 meter cukup untuk jump collision
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ E. KEYWORD-BASED REGISTRATION                                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+SISTEM:
+- Object di Blender diberi nama dengan keyword (COL_FLOOR, COL_WALL, dll)
+- Code otomatis mendaftarkan berdasarkan keyword
+
+ADVANTAGES:
+✅ Scalable: Tambah object baru tinggal naming di Blender
+✅ No hardcoding: Tidak perlu edit code untuk tiap object baru
+✅ Artist-friendly: 3D artist bisa atur collision tanpa coding
+
+FILE REFERENCE:
+src/main.js (Line 154)
+
+    const OBSTACLE_KEYWORDS = [
+        'ARCADE', 'DESK', 'TABLE', 'CHAIR', 
+        'CABINET', 'SHELF', 'EXIT', 'FAN', 'PIPE'
+    ];
+
+================================================================================
+8. FAQ DOSEN
+================================================================================
+
+Q1: Mengapa pakai Raycasting bukan Bounding Box?
+A: Raycasting lebih akurat untuk FPS game karena:
+   - Deteksi arah movement yang spesifik
+   - Tidak ada "ghost collision" dari box yang terlalu besar
+   - Cocok untuk environment kompleks (koridor, tangga, sudut)
+   
+   Bounding Box lebih cocok untuk:
+   - Game top-down atau 2D
+   - Objek bergerak (bullet, enemy) bukan player controller
+
+Q2: Kenapa ada 3 raycaster berbeda?
+A: Setiap raycaster punya fungsi dan konfigurasi berbeda:
+   - horizontalRaycaster: far = 1.0m, direction = player facing
+   - downRaycaster: far = 3.5m, direction = down
+   - upRaycaster: far = 1.0m, direction = up
+   
+   Memisahkan mereka membuat code lebih clean dan performant.
+
+Q3: Bagaimana cara menambahkan collision object baru?
+A: Ada 2 cara:
+   
+   CARA 1 (Otomatis via Naming):
+   - Beri nama object di Blender dengan keyword: 
+     "COL_FLOOR", "COL_WALL", "DESK", dll
+   - Export GLTF
+   - Code otomatis register
+   
+   CARA 2 (Manual):
+   - Akses mesh via scene.getObjectByName()
+   - Panggil collisionSystem.add(mesh)
+
+Q4: Apa fungsi normal.y > 0.5 di getGroundHeight?
+A: Filter agar hanya permukaan "cukup horizontal" yang dihitung sebagai lantai.
+   - normal.y = 1.0 → Lantai datar (VALID)
+   - normal.y = 0.0 → Dinding vertikal (INVALID)
+   - Threshold 0.5 = maksimal slope 60 derajat
+   
+   Tanpa ini, player bisa "berjalan" di dinding.
+
+Q5: Mengapa perlu 3 ray horizontal (tengah, kanan, kiri)?
+A: Untuk mendeteksi collision di bahu player.
+   
+   Analogi: Berjalan menyerempet sudut tembok.
+   - Single ray di tengah: tidak mendeteksi → player tembus
+   - 3 rays: ray kanan mendeteksi → player berhenti
+   
+   Ini mencegah "ghosting" di corner/sudut.
+
+Q6: Bagaimana collision bekerja dengan gravity?
+A: Flow per frame:
+   1. Apply gravity: velocity.y -= GRAVITY * delta
+   2. Check ceiling: jika ada atap, velocity.y = 0
+   3. Check floor: jika di lantai, snap ke ground, velocity.y = 0
+   4. Apply movement: camera.position.y += velocity.y * delta
+   
+   Sistem ini mensimulasikan fisika jatuh & mendarat.
+
+Q7: Apa kegunaan debug mode?
+A: Debug mode menampilkan visualisasi:
+   - Arrow helpers untuk melihat ray direction
+   - Wireframe collision meshes dengan color coding
+   - Bright lighting untuk visibility
+   
+   Berguna untuk:
+   - Testing collision bounds
+   - Demo cara kerja raycasting
+   - Debugging stuck/clipping issues
+
+Q8: Kenapa downRaycaster.far = 3.5 meter?
+A: Karena player bisa bergerak cepat ke bawah (jatuh/lari turun tangga).
+   
+   Dalam 1 frame (1/60 detik) dengan kecepatan sprint:
+   - Player bisa "melayang" 2-3 meter dari lantai
+   - Jika far terlalu kecil, ray tidak mencapai lantai
+   - Player akan terus jatuh (hilang grounding)
+   
+   3.5m adalah sweet spot: cukup jauh tapi tidak berlebihan.
+
+Q9: Bagaimana cara collision tahu object mana yang solid?
+A: Via collidableMeshList[].
+   
+   Hanya mesh yang di-add ke list ini yang akan terdeteksi:
+   
+       collisionSystem.add(wallMesh);  // Akan terdeteksi
+       scene.add(decorMesh);           // Tidak terdeteksi
+   
+   Ini performa optimization - tidak semua object perlu collision.
+
+Q10: Apa perbedaan velocity.y = 0 vs camera.position.y = ... ?
+A: 
+   velocity.y = 0 → STOP acceleration/gravity
+   camera.position.y = groundHeight → SNAP ke posisi lantai
+   
+   Keduanya perlu dilakukan bersamaan:
+   - velocity.y = 0 → hentikan jatuh
+   - position.y = ground + HEIGHT → taruh di lantai yang benar
+   
+   Tanpa keduanya, player bisa "sink" atau "float".
+
+Q11: Apakah collision system ini scalable untuk level besar?
+A: Ya, dengan catatan:
+   ✅ Hanya daftarkan objek yang PERLU collision (bukan semua)
+   ✅ Gunakan keyword system agar tidak manual per-object
+   ✅ Raycasting relatif murah (O(n) dengan n = jumlah collidable)
+   
+   Untuk level sangat besar (ribuan objects):
+   - Bisa tambahkan spatial partitioning (Octree/BVH)
+   - Atau gunakan physics engine (Rapier, Cannon.js)
+
+Q12: Apa yang terjadi jika player jatuh ke void?
+A: Ada fallback safety:
+
+   File: src/main.js (Line 781)
+   
+       if (camera.position.y < -20) { 
+           velocity.y = 0; 
+           camera.position.set(8.0, 3.0, 0.0); // Respawn
+       }
+   
+   Jika player jatuh terlalu dalam (y < -20), 
+   teleport kembali ke spawn point.
+
+Q13: Kenapa menggunakan THREE.Raycaster bukan custom implementation?
+A: THREE.Raycaster sudah optimized:
+   - GPU-accelerated intersection tests
+   - Support berbagai geometri (Box, Sphere, Mesh, dll)
+   - Battle-tested di ribuan project
+   
+   Custom implementation:
+   - Perlu tulis algoritma line-triangle intersection
+   - Perlu handle edge cases (precision, perpendicularity, dll)
+   - Error-prone dan less performant
+
+Q14: Bagaimana collision berinteraksi dengan animasi Springtrap?
+A: Springtrap mesh juga didaftarkan ke collision system:
+
+   File: src/main.js (Line 360-383)
+   
+       // Springtrap Idle
+       if (child.name === "Object_8") {
+           collisionSystem.add(child);
+       }
+   
+   File: src/main.js (Line 722-730)
+   
+       // Springtrap Walking
+       const walkingBody = getBodyMesh();
+       collisionSystem.add(walkingBody);
+   
+   Player tidak bisa menembus Springtrap karena body-nya collidable.
+
+Q15: Apakah sistem ini mendukung moving platforms?
+A: Tidak secara native, tapi bisa di-extend:
+   
+   Current: Static collision (map tidak bergerak)
+   
+   Untuk moving platforms, perlu:
+   1. Track parent object movement
+   2. Offset player position sesuai platform movement
+   3. Update collision position tiap frame
+   
+   Contoh pseudo-code:
+   
+       if (standingOnPlatform) {
+           const platformDelta = platform.position - platform.prevPosition;
+           camera.position.add(platformDelta);
+       }
+
+================================================================================
+                                  PENUTUP
+================================================================================
+
+SUMMARY COLLISION SYSTEM:
+
+1. KOMPONEN UTAMA:
+   - CollisionSystem class
+   - 3 Raycasters (horizontal, down, up)
+   - collidableMeshList array
+   - Debug visualization arrows
+
+2. FUNGSI UTAMA:
+   - checkWall(): Deteksi tembok (3 ray horizontal)
+   - getGroundHeight(): Deteksi lantai (1 ray down + normal filter)
+   - checkCeiling(): Deteksi atap (1 ray up)
+
+3. INTEGRASI:
+   - Dipanggil tiap frame di animation loop
+   - Bekerja sama dengan gravity & movement system
+   - Memberikan feedback untuk movement controller
+
+4. OPTIMISASI:
+   - Keyword-based registration
+   - Dedicated raycasters
+   - Selective collision mesh registration
+   - Debug mode untuk testing
+
+5. KARAKTERISTIK:
+   - Akurat untuk FPS environment
+   - Performant (raycasting O(n))
+   - Maintainable (keyword system)
+   - Debuggable (visualization mode)
+
+REFERENSI FILE:
+- src/Collision.js - Core collision system
+- src/main.js (Line 175-196) - Collision registration
+- src/main.js (Line 418-456) - Debug mode
+- src/main.js (Line 734-781) - Game loop integration
+
+KONTRIBUTOR:
+Tim FNAF3_Grafkom - Five Nights at Freddy's 3 Recreation Project
+
+================================================================================
+                               END OF DOCUMENT
+================================================================================
